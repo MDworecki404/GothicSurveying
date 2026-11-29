@@ -146,13 +146,18 @@ class GnssSession {
     fix_.visible = 0; for (const SatDir& d : sats) if (d.elDeg > 10.0) fix_.visible++;
     fix_.used = (int)used.size(); fix_.pdop = GnssPdop(used); fix_.multipath = GnssMultipath(mask);
     fix_.blockedPct = GnssSkyBlockedPct(mask); fix_.nearestObstacleM = mask.nearestObstacleM;
-    SolType type = GnssClassify(fix_.used, fix_.pdop, fix_.multipath, tSec - t0_, tFloat_, tFix_);
-    if (!corrOk_ && (type == SolType::Fix || type == SolType::Float || type == SolType::Dgps)) type = SolType::Autonomous;   // bez bazy brak poprawek
+    auto classify = [&] {
+      SolType t = GnssClassify(fix_.used, fix_.pdop, fix_.multipath, tSec - t0_, tFloat_, tFix_);
+      if (!corrOk_ && (t == SolType::Fix || t == SolType::Float || t == SolType::Dgps)) t = SolType::Autonomous;   // bez bazy brak poprawek
+      return t;
+    };
+    SolType type = classify();
+    if (fix_.type == SolType::Fix && type != SolType::Fix) {   // utrata fixu (zasłonięte niebo, brak poprawek): ponowna inicjalizacja, krótsza niż pierwsza
+      t0_ = tSec; tFloat_ = 2.0 + 2.0 * rng_.Uniform(); tFix_ = 4.0 + 6.0 * rng_.Uniform();
+      type = classify();
+    }
     if (type != fix_.type) {                       // nowy typ: nowe uśrednianie i nowy błąd systematyczny
-      fix_.type = type; fix_.epochs = 0; cnt_ = 0;
-      for (int i = 0; i < 3; i++) sum_[i] = sq_[i] = 0;
-      const SolSigma g = Sigma(type);
-      bias_[0] = 0.5 * g.hMm * rng_.Normal(); bias_[1] = 0.5 * g.hMm * rng_.Normal(); bias_[2] = 0.5 * g.vMm * rng_.Normal();
+      fix_.type = type; RestartAveraging();
     }
     if (type == SolType::None) { fix_.hRmsMm = fix_.vRmsMm = 0; return; }
     const SolSigma g = Sigma(type);
@@ -179,6 +184,14 @@ class GnssSession {
   // Tryb kinematyczny (wytyczanie): bez usredniania epok, a prawdziwe polozenie tyczki mozna zmieniac miedzy epokami.
   void SetKinematic(bool k) { kin_ = k; }
   void SetTruth(const GridPos& t) { truth_ = t; }
+  void SetAntenna(double setM) { setM_ = setM; }
+  // Nowy punkt przy działającym odbiorniku: typ rozwiązania (fix) zostaje, uśrednianie i błąd systematyczny zaczynają się od nowa.
+  void RestartAveraging() {
+    fix_.epochs = 0; cnt_ = 0;
+    for (int i = 0; i < 3; i++) sum_[i] = sq_[i] = 0;
+    const SolSigma g = Sigma(fix_.type);
+    bias_[0] = 0.5 * g.hMm * rng_.Normal(); bias_[1] = 0.5 * g.hMm * rng_.Normal(); bias_[2] = 0.5 * g.vMm * rng_.Normal();
+  }
   const GnssFix& Fix() const { return fix_; }
   double StartSec() const { return t0_; }
  private:

@@ -69,6 +69,22 @@ static void stakeout_guides_confirms_and_advances() {
   assert(h.job->TachyChoices("stake").size() == 2);
 }
 
+static void rtk_receiver_runs_while_pole_stands_and_keeps_fix() {
+  Fx f; f.menu("pole");
+  assert(!has(f.status(), "fix RTK")); f.advance(30);
+  assert(has(f.status(), "fix RTK") && has(f.status(), "Rozpocznij pomiar"));      // fix jest, zanim zaczniemy pomiar
+  f.menu("start"); f.advance(10); assert(f.enabled("store")); f.menu("store");
+  f.w.pole = GridPos{5500140.0, 6500260.0, 12.0}; f.menu("pole"); f.advance(1);     // tyczka przeniesiona na nowy punkt
+  assert(has(f.status(), "fix RTK"));                                              // fix zostaje po przeniesieniu
+  f.menu("start"); assert(has(f.status(), "Epoki: 0") && has(f.status(), "fix RTK"));   // nowy punkt: uśrednianie od zera
+  f.advance(10); assert(f.enabled("store"));
+  for (double& h : f.w.mask.horizonDeg) h = 85.0;                                   // zasłonięte niebo: utrata fixu
+  f.advance(3); assert(!has(f.status(), "fix RTK"));
+  for (double& h : f.w.mask.horizonDeg) h = 0.0;                                    // niebo wolne: fix wraca po krótkiej inicjalizacji
+  f.advance(20); assert(has(f.status(), "fix RTK"));
+  f.menu("discard"); assert(f.enabled("start") && has(f.status(), "fix RTK"));      // odrzucenie punktu nie wyłącza odbiornika
+}
+
 static void registry_lists_gnss() {
   bool found = false;
   for (const JobType& t : JobTypes()) if (t.id == "gnss") { found = t.gnss && t.name == "Pomiar GNSS (RTK)"; }
@@ -250,7 +266,7 @@ static void state_roundtrip_gnss() {
 }
 
 int main() {
-  stakeout_guides_confirms_and_advances();
+  stakeout_guides_confirms_and_advances(); rtk_receiver_runs_while_pole_stands_and_keeps_fix();
   registry_lists_gnss(); menu_enablement_follows_state(); pole_blocked_without_ground(); open_sky_fix_then_store();
   store_without_fix_is_flagged(); blocked_sky_never_enables_store(); clock_frozen_means_no_epochs();
   antenna_presets_cycle_and_bias_height(); true_error_columns_when_enabled(); abort_returns_partial_report(); discard_clears_measurement();

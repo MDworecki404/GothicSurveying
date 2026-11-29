@@ -62,7 +62,7 @@ class GnssRover : public Job {
       target_ = idx;
       if (!stakeOn_) { BeginSession(true); stakeOn_ = true; }
     } else if (id == "unstake") {
-      stakeOn_ = false; measuring_ = false; session_.reset();
+      stakeOn_ = false; EndPoint();
     } else if (id == "confirm") {
       Confirm();
     } else if (id == "pole") {
@@ -94,30 +94,39 @@ class GnssRover : public Job {
       if (cid.empty()) { w_.Say("Blad zapisu osnowy"); return; }
       Store("osnowa " + cid);
     } else if (id == "discard") {
-      measuring_ = false; session_.reset(); stakeOn_ = false;
+      EndPoint(); stakeOn_ = false;
     }
     // "finish": kontroler wywoluje FinishGnss(true)
   }
 
   void Tick() override {
-    if (!measuring_ || !session_) return;
+    if (!static_ && poleUp_ && !session_) NewSession();            // RTK: odbiornik szuka fixu, odkad tyczka stoi (tez po wczytaniu zapisu)
+    if (!session_) return;
     const double now = w_.NowSec();
     if (now < lastEpoch_) { lastEpoch_ = now; return; }           // skok czasu wstecz (np. wczytanie zapisu)
     for (int steps = 0; now - lastEpoch_ >= 1.0 && steps < 5; steps++) {     // najwyzej 5 epok na klatke
       lastEpoch_ += 1.0;
       virtT_ += static_ ? kStaticEpochSec : 1.0;                 // statyka: kazda sekunda gry to minuta obserwacji
-      if (stakeOn_) { stakeTruth_ = w_.PoleGroundGrid(); session_->SetTruth(stakeTruth_); }   // tyczka mogla zostac przestawiona
+      const GridPos pole = w_.PoleGroundGrid();                  // tyczka mogla zostac przestawiona
+      session_->SetTruth(pole); if (stakeOn_) stakeTruth_ = pole;
+      ApplyConfig(pole);
       session_->Step(static_ ? virtT_ : lastEpoch_, w_.SkyHorizon());
     }
   }
 
   std::vector<std::string> StatusLines() const override {
-    if (!measuring_ || !session_) {
+    if (!session_) {
       if (!poleUp_) return ownBase_ && !baseUp_ ? std::vector<std::string>{"Wlasna baza nie stoi - bez poprawek wynik autonomiczny"} : std::vector<std::string>{};
       return {std::string(static_ ? "Odbiornik stoi. " : "Tyczka stoi. ") + LV_KEYNAME_MENU + " - Rozpocznij pomiar punktu"};
     }
     const GnssFix& f = session_->Fix();
     char b[128]; std::vector<std::string> out;
+    if (!measuring_) {                                             // RTK: odbiornik pracuje, pomiar punktu jeszcze nie ruszyl
+      std::snprintf(b, sizeof b, "Rozwiazanie: %s  Satelity: %d/%d  PDOP: %.1f", GnssSolName(f.type), f.used, f.visible, f.pdop); out.push_back(b);
+      if (f.type != SolType::Fix) out.push_back("Brak fixu: " + GnssFixHint(f));
+      out.push_back(std::string("Tyczka stoi. ") + LV_KEYNAME_MENU + " - Rozpocznij pomiar punktu");
+      return out;
+    }
     if (stakeOn_) {
       std::snprintf(b, sizeof b, "Rozwiazanie: %s  Satelity: %d/%d  PDOP: %.1f", GnssSolName(f.type), f.used, f.visible, f.pdop); out.push_back(b);
       const std::string g = FineGuide(w_.PoleGroundGrid()); out.push_back(g.empty() ? "Wytyczanie: brak rozwiazania" : g);
@@ -195,16 +204,23 @@ class GnssRover : public Job {
   struct DesignPt { std::string id; double n, e; bool done; };
   std::vector<int> PendingIdx() const { std::vector<int> v; for (size_t i = 0; i < design_.size(); i++) if (!design_[i].done) v.push_back((int)i); return v; }
 
-  void BeginSession(bool kinematic) {
+  void NewSession() {
     truth_ = w_.PoleGroundGrid();
     session_ = std::make_unique<GnssSession>((uint32_t)(w_.Random01() * 4e9), w_.NowSec(), truth_, kAntenna[antIdx_]);
-    virtT_ = w_.NowSec();
-    if (ownBase_ || static_)
-      session_->SetBase(!ownBase_ || baseUp_, ownBase_ && baseUp_ ? std::hypot(truth_.n - baseTruth_.n, truth_.e - baseTruth_.e) : 0.0,
-                        ownBase_ ? baseOff_[0] : 0.0, ownBase_ ? baseOff_[1] : 0.0, ownBase_ ? baseOff_[2] : 0.0, static_);
+    virtT_ = lastEpoch_ = w_.NowSec();
+  }
+  // RTK: sesja odbiornika zyje, dopoki tyczka stoi (fix przetrwa przestawienie tyczki); statyka: sesja = jeden punkt.
+  void BeginSession(bool kinematic) {
+    if (!session_) NewSession(); else session_->RestartAveraging();
+    truth_ = w_.PoleGroundGrid(); ApplyConfig(truth_);
     session_->SetKinematic(kinematic); stakeTruth_ = truth_;
-    sessionBase_ = ownBase_; sessionStatic_ = static_;
-    lastEpoch_ = w_.NowSec(); measuring_ = true;
+    sessionBase_ = ownBase_; sessionStatic_ = static_; measuring_ = true;
+  }
+  void EndPoint() { measuring_ = false; if (static_) session_.reset(); else if (session_) session_->SetKinematic(false); }
+  void ApplyConfig(const GridPos& pole) {                          // antena i poprawki moga sie zmienic miedzy punktami
+    session_->SetAntenna(kAntenna[antIdx_]);
+    session_->SetBase(!ownBase_ || baseUp_, ownBase_ && baseUp_ ? std::hypot(pole.n - baseTruth_.n, pole.e - baseTruth_.e) : 0.0,
+                      ownBase_ ? baseOff_[0] : 0.0, ownBase_ ? baseOff_[1] : 0.0, ownBase_ ? baseOff_[2] : 0.0, static_);
   }
 
   // Wskazanie odbiornika w miejscu tyczki: ostatni odczyt (jego blad wzgledem prawdy z epoki) przeniesiony na biezace polozenie tyczki.
@@ -281,7 +297,7 @@ class GnssRover : public Job {
       p.hasTrue = true; p.dNmm = (p.n - truth_.n) * 1000.0; p.dEmm = (p.e - truth_.e) * 1000.0; p.dHmm = (f.h - truth_.h) * 1000.0;
       p.d2Dmm = std::sqrt(p.dNmm * p.dNmm + p.dEmm * p.dEmm);
     }
-    points_.push_back(p); measuring_ = false; session_.reset();
+    points_.push_back(p); EndPoint();
   }
 
   IWorld& w_; JobOptions opt_;
