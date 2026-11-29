@@ -89,6 +89,8 @@ namespace GOTHIC_NAMESPACE {
     if ( aborted ) return WriteBytes( dir + "/pomiar_poligonowy_przerwany.csv", PolygonCsv( r ) );
     bool ok = WriteBytes( dir + "/pomiar_poligonowy.csv", PolygonCsv( r ) );
     ok = WriteBytes( dir + "/pomiar_poligonowy.docx", PolygonDocx( r ) ) && ok;
+    const std::string sk = PolygonSketchSvg( r );                        // szkic polowy (SVG); pusty gdy ciag nie zostal policzony
+    if ( !sk.empty() ) ok = WriteBytes( dir + "/pomiar_poligonowy_szkic.svg", sk ) && ok;
     return ok;
   }
 
@@ -106,6 +108,7 @@ namespace GOTHIC_NAMESPACE {
     if ( aborted ) return WriteBytes( dir + "/dziennik_przerwany.csv", ToCsv( fb ) );
     bool ok = WriteBytes( dir + "/dziennik.csv", verdict ? ToCsvWithVerdict( fb, *verdict ) : ToCsv( fb ) );
     ok = WriteBytes( dir + "/dziennik.docx", BuildDocx( fb, DateTodayText(), verdict ) ) && ok;
+    if ( !fb.rows.empty() ) ok = WriteBytes( dir + "/dziennik_szkic.svg", LevelSketchSvg( fb ) ) && ok;   // szkic polowy (SVG)
     return ok;
   }
 }

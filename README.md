@@ -100,7 +100,7 @@ Enter na pomiarze z listy otwiera jego menu: szczegóły, pliki wynikowe, otwarc
 ## Dziennik i pliki
 
 Po **Zakończ robotę** gra pokazuje tabelę dziennika (z celowymi z dalmierza) (↑/↓ przewijanie, Enter zamyka) i zapisuje w katalogu głównym gry:
-`dziennik.docx` (A4 pozioma, do wydruku: tabela, Σ, fh, fh dop., wynik, data) oraz `dziennik.csv` (dane, średniki). Wszystko ląduje w folderze `GothicSurveying/RRRR-MM-DD_GG-MM-SS/` w katalogu gry (nazwa = czas zakończenia roboty).
+`dziennik.docx` (A4 pozioma, do wydruku: tabela, Σ, fh, fh dop., wynik, data) oraz `dziennik.csv` (dane, średniki) i `dziennik_szkic.svg` (szkic polowy ciągu: schemat bez skali z reperami, punktami obrotowymi, strzałkami, Δh i długościami celowych; otwiera się w przeglądarce). Wszystko ląduje w folderze `GothicSurveying/RRRR-MM-DD_GG-MM-SS/` w katalogu gry (nazwa = czas zakończenia roboty).
 Dziennik liczy fh = ΣΔh − (H_koniec − H_start), poprawki proporcjonalne do długości celowych stanowiska (równe, gdy celowe jednakowe) i wysokości wyrównane;
 dopuszczalny błąd fh_dop = 20 mm·√L (L w km, suma celowych). Ciąg otwarty nie ma kontroli ani poprawek.
 Jeśli w trakcie roboty wczytasz zapis, plugin zapisze to, co zmierzono, jako `dziennik_przerwany.csv` w folderze roboty (bez DOCX).
@@ -257,7 +257,7 @@ Zły kąt poprawisz przez „Powtórz stanowisko” (przy kilku stanowiskach z l
 
 **Rachunek** (jak w przewodniku): `A(i,i+1) = A(i−1,i) + β − 200g`, `f_β = A_p + Σβ − n·200g − A_k`, `v_β = −f_β/n`, `f_x = X_A + ΣΔX − X_B`, poprawki liniowe proporcjonalnie do długości boków; w poligonie `Σβ = (n−2)·200g` (kąty wewnętrzne) albo `(n+2)·200g` (zewnętrzne), `f_x = ΣΔX`.
 **Limity odchyłek to założenie symulatora**, nie wartości z instrukcji: `f_β,dop = 2·m_β·√n` (m_β = 5″, szum kierunku tachimetru) oraz `f_d,dop` z błędów odległości (2 mm + 2 ppm, średnia z dwóch pomiarów) i z wpływu błędu kąta; raport mówi o tym wprost.
-Wyniki: `pomiar_poligonowy.csv` i `.docx` (dziennik kątów, boków, azymuty i przyrosty, współrzędne; opcja prawdziwego błędu dodaje `blad_N_m`, `blad_E_m`, `blad_2D_m`), przerwany: `pomiar_poligonowy_przerwany.csv`. Zapis gry w trakcie pomiaru wznawia go ze stanu.
+Wyniki: `pomiar_poligonowy.csv` i `.docx` (dziennik kątów, boków, azymuty i przyrosty, współrzędne; opcja prawdziwego błędu dodaje `blad_N_m`, `blad_E_m`, `blad_2D_m`) oraz `pomiar_poligonowy_szkic.svg` (szkic polowy: plan wg współrzędnych, nawiązania, boki, łuki kątów), przerwany: `pomiar_poligonowy_przerwany.csv`. Zapis gry w trakcie pomiaru wznawia go ze stanu.
 Ograniczenia: tylko sytuacja (bez wysokości), bez redukcji do układu odwzorowania i poprawki atmosferycznej, bez wyrównania ścisłego i punktów węzłowych; nawiązania muszą być punktami osnowy; pojedyncze obserwacje nie trafiają jeszcze do `odczyty_biezace.csv`.
 
 ## Skaner laserowy naziemny
