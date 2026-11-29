@@ -24,12 +24,35 @@ inline const char* GnssSolName(SolType t) {
   }
 }
 
-// 30 pseudo-satelitów; położenie deterministycznie zależy od czasu [s].
+// Stałe satelity na orbitach kołowych: GPS 6x4, Galileo 3x8, GLONASS 3x8 (promień, inklinacja, liczba płaszczyzn i satelitów w płaszczyźnie).
+// Obserwator stoi na kuli ziemskiej na szerokości GNSS_LAT_DEG (fikcyjnej: gra nie ma szerokości) i obraca się z Ziemią.
+// shortcut: orbity kołowe, kula zamiast elipsoidy, bez perturbacji i bez refrakcji, upgrade gdy potrzebne efemerydy z almanachu.
+inline const double GNSS_LAT_DEG = 50.0;
 inline std::vector<SatDir> GnssSatellites(double tSec) {
+  struct Sys { double aKm, incDeg; int planes, perPlane; double raan0Deg; };
+  static const Sys kSys[3] = {{26560.0, 55.0, 6, 4, 0.0}, {29600.0, 56.0, 3, 8, 30.0}, {25508.0, 64.8, 3, 8, 60.0}};
+  const double rad = 3.14159265358979323846 / 180.0, mu = 398600.4418, re = 6371.0, wE = 7.2921159e-5;
+  const double th = wE * tSec, lat = GNSS_LAT_DEG * rad;
+  const double ob[3] = {re * std::cos(lat) * std::cos(th), re * std::cos(lat) * std::sin(th), re * std::sin(lat)};
+  const double east[3] = {-std::sin(th), std::cos(th), 0.0};
+  const double north[3] = {-std::sin(lat) * std::cos(th), -std::sin(lat) * std::sin(th), std::cos(lat)};
+  const double up[3] = {std::cos(lat) * std::cos(th), std::cos(lat) * std::sin(th), std::sin(lat)};
   std::vector<SatDir> s;
-  for (int k = 0; k < 30; k++) {
-    double az = std::fmod(12.0 * k + 0.004 * tSec * (k % 3 + 1), 360.0);
-    s.push_back({az, 5.0 + 85.0 * std::fabs(std::sin(1.7 * k + 0.0007 * tSec))});
+  for (const Sys& y : kSys) {
+    const double n = std::sqrt(mu / (y.aKm * y.aKm * y.aKm)), ci = std::cos(y.incDeg * rad), si = std::sin(y.incDeg * rad);
+    for (int p = 0; p < y.planes; p++) {
+      const double om = (y.raan0Deg + 360.0 * p / y.planes) * rad;
+      for (int k = 0; k < y.perPlane; k++) {
+        const double u = (360.0 * k / y.perPlane + 15.0 * p) * rad + n * tSec;       // argument szerokości
+        const double r[3] = {y.aKm * (std::cos(om) * std::cos(u) - std::sin(om) * std::sin(u) * ci),
+                             y.aKm * (std::sin(om) * std::cos(u) + std::cos(om) * std::sin(u) * ci), y.aKm * std::sin(u) * si};
+        double d[3], e = 0, nn = 0, z = 0, len = 0;
+        for (int i = 0; i < 3; i++) { d[i] = r[i] - ob[i]; e += d[i] * east[i]; nn += d[i] * north[i]; z += d[i] * up[i]; len += d[i] * d[i]; }
+        if (z <= 0) continue;                                                        // pod horyzontem
+        double az = std::atan2(e, nn) / rad; if (az < 0) az += 360.0;
+        s.push_back({az, std::asin((std::min)(1.0, z / std::sqrt(len))) / rad});
+      }
+    }
   }
   return s;
 }
@@ -139,10 +162,11 @@ class GnssSession {
   GnssSession(uint32_t seed, double tStartSec, const GridPos& truth, double antennaSetM, double antennaTrueM = 2.0)
       : rng_(seed), t0_(tStartSec), truth_(truth), setM_(antennaSetM), trueM_(antennaTrueM) {
     tFloat_ = 3.0 + 3.0 * rng_.Uniform(); tFix_ = 8.0 + 12.0 * rng_.Uniform();
+    skyOffsetSec_ = 86164.0 * rng_.Uniform();         // własny zegar nieba: każda sesja zaczyna w innym momencie doby gwiazdowej
     fix_.n = truth.n; fix_.e = truth.e; fix_.h = truth.h;
   }
   void Step(double tSec, const SkyMask& mask) {
-    const std::vector<SatDir> sats = GnssSatellites(tSec), used = GnssUsable(sats, mask);
+    const std::vector<SatDir> sats = GnssSatellites(tSec + skyOffsetSec_), used = GnssUsable(sats, mask);
     fix_.visible = 0; for (const SatDir& d : sats) if (d.elDeg > 10.0) fix_.visible++;
     fix_.used = (int)used.size(); fix_.pdop = GnssPdop(used); fix_.multipath = GnssMultipath(mask);
     fix_.blockedPct = GnssSkyBlockedPct(mask); fix_.nearestObstacleM = mask.nearestObstacleM;
@@ -196,7 +220,7 @@ class GnssSession {
   double StartSec() const { return t0_; }
  private:
   GnssRng rng_; double t0_; GridPos truth_; double setM_, trueM_;
-  double tFloat_ = 8, tFix_ = 20;
+  double tFloat_ = 8, tFix_ = 20, skyOffsetSec_ = 0;
   bool corrOk_ = true, static_ = false, kin_ = false; double baselineM_ = 0, off_[3] = {0, 0, 0};
   SolSigma Sigma(SolType t) const {                // + 1 ppm (poziomo) i 2 ppm (pionowo) od linii bazowej; statyka: 0,4 szumu fixu
     SolSigma g = GnssSigma(t, fix_.pdop, fix_.multipath);

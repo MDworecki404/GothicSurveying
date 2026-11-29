@@ -21,14 +21,21 @@ static void pdop_matches_analytic_geometry() {
 static void constellation_is_deterministic_and_open_sky_is_good() {
   assert(sameSats(GnssSatellites(0), GnssSatellites(0)));
   auto s0 = GnssSatellites(0);
-  assert(s0.size() == 30);
-  for (const SatDir& d : s0) assert(d.elDeg >= 0 && d.elDeg <= 90);
+  for (const SatDir& d : s0) assert(d.elDeg > 0 && d.elDeg <= 90 && d.azDeg >= 0 && d.azDeg < 360);
   assert(!sameSats(s0, GnssSatellites(600)));
-  for (double t : {0.0, 1000.0, 5000.0}) {
+  // Ruch: satelita w 60 s przesuwa się o ułamek stopnia do kilku stopni (GPS ~0,008 st/s kątowo, na niebie do ~0,06 st/s).
+  const auto a = GnssSatellites(0), b = GnssSatellites(60);
+  int close = 0; for (const SatDir& p : a) for (const SatDir& q : b) if (std::fabs(p.elDeg - q.elDeg) < 4.0 && std::fabs(std::remainder(p.azDeg - q.azDeg, 360.0)) < 8.0) { close++; break; }
+  assert(close >= (int)a.size() - 4);
+  // Statystyka w ciągu doby (próbka co 5 min): otwarte niebo daje dobrą geometrię, a liczba widocznych jest rzędu 20-35.
+  int minUsed = 999, maxUsed = 0, badPdop = 0, n = 0; double sum = 0;
+  for (double t = 0; t < 86164.0; t += 300.0, n++) {
     auto used = GnssUsable(GnssSatellites(t), SkyMask{});
-    assert(used.size() >= 8);
-    assert(GnssPdop(used) < 2.5);
+    minUsed = (std::min)(minUsed, (int)used.size()); maxUsed = (std::max)(maxUsed, (int)used.size()); sum += used.size();
+    if (GnssPdop(used) >= 2.5) badPdop++;
   }
+  std::printf("sats open sky: min %d max %d avg %.1f badPdop %d/%d\n", minUsed, maxUsed, sum / n, badPdop, n);
+  assert(minUsed >= 12 && maxUsed <= 45 && badPdop == 0);
 }
 
 static void mask_removes_exactly_blocked_satellites() {
