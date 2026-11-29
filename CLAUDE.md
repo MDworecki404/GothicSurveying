@@ -23,6 +23,7 @@ python scripts/package.py <wersja>           # po build.ps1: release/GothicSurve
 - Nie ma lintera; formatowanie wg `.clang-format`.
 - Gra jest w `C:\Program Files (x86)\Steam\steamapps\common\Gothic II` (nie w `C:\GothicII`). **Union odmawia startu („Union Fatal”), gdy ścieżka gry ma znaki spoza ASCII** – ścieżka repo (`C:\Moje_Różne\...`) jest taka, więc grę uruchamia się przez dowiązanie: `New-Item -ItemType Junction -Path C:\GothicII -Target "<katalog gry>"` i `C:\GothicII\system\Gothic2.exe`. Plugin nie da się uruchomić ani zweryfikować bez gry; zmiany w `calc/` i `job/` weryfikuj testami, zmiany w `engine/` tylko kompilacją + ręcznie w grze (powiedz wprost, czego nie sprawdziłeś).
 - Wersja pluginu: domyślna wartość w `scripts/package.py` (`VERSION`, obecnie 0.14.2) i opis w `INSTALACJA.txt` w tym samym pliku; `Configuration.cmake` ma wersję szablonu (0.0.1), nie wydania. Przy nowej funkcji commity mają postać `wersja X.Y.Z: ...` / opis po polsku, ASCII, bez trailerów `Co-Authored-By`.
+- **Wydanie (tag + GitHub Release) wolno zrobić dopiero, gdy wszystkie zmiany są zacommitowane i wypchnięte na `origin/main`** (`git status -sb` bez „ahead”; tag musi wskazywać commit, który jest już na `origin/main`). Najpierw `git push origin main`, potem tag i `gh release create`; paczka z `package.py` ma być zbudowana z tego samego commita.
 - Log wtyczki: `GothicSurveying.log` w katalogu gry (`SvTrace(...)`); pierwsza linia „1. DLL zaladowana” potwierdza załadowanie.
 
 ## Architektura (trzy warstwy; zależności tylko w dół)
