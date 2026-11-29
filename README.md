@@ -58,6 +58,7 @@ na punkcie końcowym **Zakończ robotę**. Punkt końcowy: dla ciągu dowiązane
 | **F10** | wejdź do widoku niwelatora / wyjdź z niego (gra zatrzymana, zbliżenie 20×, krzyż kresek) |
 | **←/→** | w lunecie: obrót niwelatora w poziomie (**Shift** = powoli) |
 | **Z** / **X** | w lunecie: płynny obrót na łatę wstecz / wprzód (przerywa go ręczny obrót strzałkami); po dolocie pionowa kreska leży na łacie |
+| **Backspace** | w lunecie niwelatora (poza wpisem): cofnij ostatni odczyt łaty (to samo w menu: „Cofnij ostatni odczyt”); na dole lunety (też tachimetru) stały pasek skrótów |
 | **Enter** | w lunecie: odczyt; pionowa kreska musi leżeć na łacie; wpisz odczyt środkowej kreski w mm (0–9, Backspace, Enter); F10 anuluje |
 
 Pierwszy odczyt na stanowisku może być wstecz lub wprzód (kolejność dowolna); przewyższenie to wstecz − wprzód. Wysokość punktu to wysokość stopy łaty

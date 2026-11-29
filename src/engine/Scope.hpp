@@ -25,6 +25,7 @@ namespace GOTHIC_NAMESPACE {
     std::function<std::string()> levelState;                                   // "poziomo" / "NIEWYPOZIOMOWANY" / "" (brak poziomowania): wskaznik w lunecie
     std::function<std::string()> block;                                        // niepusty komunikat = odczyt zablokowany (niewypoziomowany niwelator)
     std::function<void()> onEnter, onLeave;                                    // np. ukrycie niwelatora, obrót łat
+    std::function<bool()> undo;                                                // Backspace w lunecie: cofnij ostatni odczyt (false = nie ma czego)
   };
 
   inline bool      gScopeOn = false, gEntry = false, gTurning = false, gFovSaved = false, gHairsDone = false;
@@ -41,6 +42,17 @@ namespace GOTHIC_NAMESPACE {
   inline std::string gHintText, gEntryRole;
 
   inline bool ScopeActive() { return gScopeOn; }
+
+  // Pasek skrotow na dole widoku (luneta, tachimetr): jeden wiersz, odswiezany tylko przy zmianie tekstu.
+  inline zCView* gKeyBar = nullptr;
+  inline std::string gKeyBarText;
+  inline void KeyBarShow( const std::string& text ) {
+    if ( gKeyBar && text == gKeyBarText ) return;
+    PanelClose( gKeyBar ); gKeyBarText = text;
+    gKeyBar = PanelOpen( 100, 7650, 8100, 8100 );
+    gKeyBar->PrintCXY( zSTRING( text.c_str() ) );
+  }
+  inline void KeyBarHide() { PanelClose( gKeyBar ); gKeyBarText.clear(); }
 
   // Zblizenie lunety zmienia tylko FOV, a silnik dobiera poziom mipmap wg odleglosci: odwracamy to ujemnym biasem LOD (log2 powiekszenia), zeby latka byla ostra.
   inline void ScopeMipBias( bool on, float zoom ) {
@@ -94,7 +106,7 @@ namespace GOTHIC_NAMESPACE {
     if ( !gScopeOn ) return;
     gScopeOn = gEntry = false;
     ScopeApplyZoom();                                // przywraca FOV
-    PanelClose( gHairU ); PanelClose( gHairL ); PanelClose( gEntryPanel ); PanelClose( gHintPanel ); gHintText.clear(); gHairsDone = false;
+    PanelClose( gHairU ); PanelClose( gHairL ); PanelClose( gEntryPanel ); PanelClose( gHintPanel ); gHintText.clear(); gHairsDone = false; KeyBarHide();
     if ( gReticle ) { gReticle->Close(); screen->RemoveItem( gReticle ); delete gReticle; gReticle = nullptr; }
     HudClose();
     if ( player ) player->showVisual = 1;
@@ -232,7 +244,10 @@ namespace GOTHIC_NAMESPACE {
         if ( fabsf( diff ) <= step ) { gAz = gTurnTo; gTurning = false; } else gAz += diff > 0 ? step : -step;
       }
       if ( zinput->KeyToggled( KEY_RETURN ) ) ScopeBeginReading();
+      if ( zinput->KeyToggled( KEY_BACK ) ) HudMessage( gCb.undo && gCb.undo() ? "Cofnieto ostatni odczyt" : "Brak odczytu do cofniecia" );
     }
+    KeyBarShow( gEntry ? "0-9 wpis [mm]   Backspace kasuj   Enter zatwierdz   " LV_KEYNAME_SCOPE " anuluj"
+                       : "Lewo/Prawo obrot (Shift wolno)  " LV_KEYNAME_ZOOM " zoom  " LV_KEYNAME_ROD_BACK "/" LV_KEYNAME_ROD_FORE " na lata  Enter odczyt  Backspace cofnij  " LV_KEYNAME_SCOPE " wyjscie" );
 
     {                                                  // podpowiedź: podczas wpisu - łata wpisywana, inaczej - łata pod pionową kreską
       std::string aim = gEntryRole;

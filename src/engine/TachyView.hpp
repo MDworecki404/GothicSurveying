@@ -59,7 +59,7 @@ namespace GOTHIC_NAMESPACE {
     if ( !gTachyOn ) return;
     gTachyOn = false;
     TachyApplyZoom();                                           // przywraca FOV
-    PanelClose( gTachyPanel ); gTachyText.clear();
+    PanelClose( gTachyPanel ); gTachyText.clear(); KeyBarHide();
     if ( gTachyReticle ) { gTachyReticle->Close(); screen->RemoveItem( gTachyReticle ); delete gTachyReticle; gTachyReticle = nullptr; }
     if ( player ) player->showVisual = 1;
     gWorld.SetDressVisible( true ); gWorld.SetInstrumentVisible( true );
@@ -94,6 +94,7 @@ namespace GOTHIC_NAMESPACE {
     float dt = std::chrono::duration<float>( now - gTachyLast ).count(); gTachyLast = now;
     if ( dt > 0.1f ) dt = 0.1f;
     if ( zinput->KeyToggled( LV_KEY_SCOPE ) ) { TachyViewLeave(); return; }
+    KeyBarShow( "Strzalki obrot (Shift dokladnie)  " LV_KEYNAME_ZOOM " zoom  " LV_KEYNAME_AIM " lustro  Enter pomiar  " LV_KEYNAME_FLIP " luneta  X alidada  " LV_KEYNAME_SCOPE " wyjscie" );
     if ( gTachyAnim ) {                                         // trwa przelozenie lunety albo obrot alidady: bez sterowania, kamera podaza za animacja
       const float kPi = 3.14159265f, dur = gTachyAnim == 1 ? 1.4f : 0.7f;
       gTachyAnimT += dt;

@@ -96,6 +96,7 @@ class Job {
   virtual std::vector<int> ActiveRodPoints() const = 0;           // punkty z łatą, do wyboru pod pionową kreską
   virtual int  RodPointFor(RodRole role) const = 0;               // punkt, na którym stoi łata o tej roli; < 0 = brak
   virtual bool OnReading(int pointId, int midMm) = 0;             // odczyt środkowej kreski; dalmierz liczy robota sama
+  virtual bool UndoReading() { return false; }                    // cofa ostatni przyjety odczyt lat (niwelacja); false = nie ma czego cofac
   virtual std::string Hud() const = 0;                            // ASCII
   virtual bool CanFinish() const = 0;
   virtual std::string ResultDir() const { return ""; }          // folder wynikow roboty, jesli sama go tworzy (skaner, nalot); "" = brak

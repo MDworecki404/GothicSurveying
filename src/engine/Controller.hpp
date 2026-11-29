@@ -79,6 +79,7 @@ namespace GOTHIC_NAMESPACE {
       AppendReadingLog( gReadingLog, p, m );
       return true;
     };
+    cb.undo = []() { return gJob && gJob->UndoReading(); };
     cb.block = []() { return gJob ? gJob->InstrumentBlock() : std::string(); };
     cb.levelState = []() { return gJob ? CtrlLevelState() : std::string(); };
     cb.onEnter = []() { gWorld.TurnRodsToInstrument(); gWorld.SetInstrumentVisible( false ); float a, p; if ( gWorld.InstrumentPose( a, p ) ) gAz = a; };   // kierunek z poprzedniego wejscia
@@ -478,6 +479,7 @@ namespace GOTHIC_NAMESPACE {
     v.nextText = nx.text; v.nextId = nx.id; v.crumbs = "GEODEZJA > Projekt: " + gProject.name + " > Pomiar";
     v.helpContext = HelpContextFor( gJob->Kind() ); v.screenKey = v.helpContext;
     bool guided = false; for ( const Measurement& m : gProject.items ) if ( m.id == gJobMeasId ) guided = m.guided;
+    if ( guided ) v.screenKey += ".g";                           // inny uklad pozycji = osobna pamiec kursora
     if ( guided && !nx.id.empty() ) v.items = GuidedItems( v.items, nx.id );   // tryb prowadzony: nastepny krok + zakonczenie/koniec ciagu, "Pokaz wszystko", Przerwij
     MenuOpen( v, []( const std::string& id ) {
       if ( !gJob ) return;

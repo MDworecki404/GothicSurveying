@@ -28,6 +28,7 @@ class LevelingTraverse : public Job {
       {"move_next", "Przeloz na nastepne stanowisko", "po obu odczytach, na punkcie obrotowym", backRead_ && foreRead_ && !foreIsEnd_},
       {"obsadzka", "Obsadzka: zmien wysokosc niwelatora o 2-7 mm", "po odczytach wstecz i wprzod (drugi komplet)", instrument_ && backRead_ && foreRead_ && !second_},
       {"redo_readings", "Powtorz odczyty na tym stanowisku", "najpierw jakis odczyt", instrument_ && (backRead_ || foreRead_)},
+      {"undo_reading", "Cofnij ostatni odczyt (w lunecie: Backspace)", "najpierw jakis odczyt", instrument_ && (backRead_ || foreRead_)},
       {"finish", "Zakoncz robote", "po odczycie na punkcie koncowym", CanFinish()},
     };
   }
@@ -49,6 +50,8 @@ class LevelingTraverse : public Job {
       w_.Say("Obsadzka wykonana (niwelator przestawiony o 2-7 mm). Odczytaj obie laty ponownie");
     } else if (id == "redo_readings") {
       backRead_ = foreRead_ = false; if (!second_) backStadia_ = foreStadia_ = -1;
+    } else if (id == "undo_reading") {
+      UndoReading();
     } else if (id == "rod_back") {
       w_.PlaceRod(RodRole::Back, curBack_); backRod_ = true;
     } else if (id == "rod_fore_turn") {
@@ -91,12 +94,20 @@ class LevelingTraverse : public Job {
   bool OnReading(int pointId, int midMm) override {
     if (!instrument_ || midMm < 0 || midMm > 5000) return false;
     if (backRod_ && !backRead_ && pointId == curBack_) {
-      backMm_ = midMm; backSight_ = w_.SightDistCm(pointId); backStadia_ = LevelStadiaMeasured(midMm, backSight_); backRead_ = true; return true;
+      backMm_ = midMm; backSight_ = w_.SightDistCm(pointId); backStadia_ = LevelStadiaMeasured(midMm, backSight_); backRead_ = true; lastFore_ = false; return true;
     }
     if (foreRod_ && !foreRead_ && pointId == forePoint_) {
-      foreMm_ = midMm; foreSight_ = w_.SightDistCm(pointId); foreStadia_ = LevelStadiaMeasured(midMm, foreSight_); foreRead_ = true; return true;
+      foreMm_ = midMm; foreSight_ = w_.SightDistCm(pointId); foreStadia_ = LevelStadiaMeasured(midMm, foreSight_); foreRead_ = true; lastFore_ = true; return true;
     }
     return false;
+  }
+
+  // Cofa tylko ostatni odczyt (nie caly komplet jak "redo_readings"); w II komplecie zostaje komplet I.
+  bool UndoReading() override {
+    if (!instrument_ || !(backRead_ || foreRead_)) return false;
+    if (foreRead_ && (lastFore_ || !backRead_)) { foreRead_ = false; if (!second_) foreStadia_ = -1; }
+    else { backRead_ = false; if (!second_) backStadia_ = -1; }
+    return true;
   }
 
   std::string Hud() const override {
@@ -143,7 +154,7 @@ class LevelingTraverse : public Job {
     PutVec(s, "stands", stands_, PutStand);
     s.Int("foreNames.n", (long long)foreNames_.size());
     for (size_t k = 0; k < foreNames_.size(); k++) s.Str("foreNames." + std::to_string(k), foreNames_[k]);
-    PutStand(s, "first", first_); s.Num("lib.x", lib_.x); s.Num("lib.y", lib_.y);
+    s.Bool("lastFore", lastFore_); PutStand(s, "first", first_); s.Num("lib.x", lib_.x); s.Num("lib.y", lib_.y);
   }
   bool LoadState(const StateKV& s) override {
     hasA_ = s.GetBool("hasA"); instrument_ = s.GetBool("instrument"); backRod_ = s.GetBool("backRod"); foreRod_ = s.GetBool("foreRod"); backRead_ = s.GetBool("backRead"); foreRead_ = s.GetBool("foreRead");
@@ -153,7 +164,7 @@ class LevelingTraverse : public Job {
     for (int i = 0; i < nn; i++) names_[s.GetInt("names." + std::to_string(i) + ".id")] = s.GetStr("names." + std::to_string(i) + ".v");
     stands_ = GetVec<Stand>(s, "stands", GetStand);
     foreNames_.clear(); const int fn = s.GetInt("foreNames.n"); for (int k = 0; k < fn; k++) foreNames_.push_back(s.GetStr("foreNames." + std::to_string(k)));
-    first_ = GetStand(s, "first"); lib_.x = s.GetNum("lib.x"); lib_.y = s.GetNum("lib.y");
+    lastFore_ = s.GetBool("lastFore"); first_ = GetStand(s, "first"); lib_.x = s.GetNum("lib.x"); lib_.y = s.GetNum("lib.y");
     return true;
   }
 
@@ -166,6 +177,7 @@ class LevelingTraverse : public Job {
 
   IWorld& w_; JobOptions opt_; Libella lib_;
   Stand first_{0, 0, 0, 0};                         // komplet I zapamiętany przy obsadzce
+  bool lastFore_ = false;                           // ostatni przyjety odczyt byl na lacie wprzod (dla "cofnij")
   bool second_ = false;                             // trwa (albo skończony) komplet II
   bool hasA_ = false, instrument_ = false, backRod_ = false, foreRod_ = false, backRead_ = false, foreRead_ = false, foreIsEnd_ = false;
   int curBack_ = 0, forePoint_ = 0, nextId_ = 1, turnNo_ = 0, backMm_ = 0, foreMm_ = 0;

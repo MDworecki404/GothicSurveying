@@ -184,6 +184,17 @@ static void abort_during_second_set_keeps_first_set() {
   assert(fb.rows.size() == 1 && fb.rows[0].backMm == 1500 && fb.rows[0].foreMm == 1200 && fb.rows[0].back2Mm < 0 && near(fb.rows[0].dhMm, 300));
 }
 
+static void undo_reading_clears_only_last_reading() {
+  Fx f; f.menu("reper_a"); f.menu("instrument"); f.menu("rod_back");
+  assert(!f.enabled("undo_reading") && !f.job->UndoReading());
+  assert(f.read(1, 1500)); f.menu("rod_fore_end"); assert(f.read(2, 1200));
+  assert(f.job->UndoReading());                                       // cofnieto odczyt wprzod, wstecz zostaje
+  assert(!f.read(1, 1510) && f.read(2, 1210));
+  f.menu("undo_reading"); f.menu("undo_reading");                     // wprzod, potem wstecz
+  assert(!f.enabled("undo_reading") && f.read(1, 1510) && f.read(2, 1200));
+  assert(near(f.job->Finish(true).rows[0].dhMm, 310));
+}
+
 static void redo_readings_allows_second_reading() {
   Fx f; f.menu("reper_a"); f.menu("instrument"); f.menu("rod_back");
   assert(!f.enabled("redo_readings"));                                // nic jeszcze nie odczytano
@@ -224,7 +235,7 @@ int main() {
   closed_end_requires_feet_on_reper_a(); open_end_finishes_without_closure(); finish_disabled_until_end_point_read();
   abort_without_stands_returns_incomplete_empty_book(); reading_rejects_out_of_range(); reading_on_unplaced_rod_is_rejected();
   readings_order_is_free(); job_registry_lists_traverse();
-  obsadzka_takes_second_set_and_averages(); abort_during_second_set_keeps_first_set(); stadia_is_measured_automatically(); rod_point_for_reports_roles(); redo_readings_allows_second_reading(); instrument_can_be_repositioned_before_readings();
+  obsadzka_takes_second_set_and_averages(); abort_during_second_set_keeps_first_set(); stadia_is_measured_automatically(); rod_point_for_reports_roles(); redo_readings_allows_second_reading(); undo_reading_clears_only_last_reading(); instrument_can_be_repositioned_before_readings();
   state_roundtrip_mid_traverse();
   std::puts("test_traverse_job OK");
   return 0;
