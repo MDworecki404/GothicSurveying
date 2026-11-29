@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "DetailPrefix.hpp"
 #include "FieldBook.hpp"
 #include "GnssReport.hpp"
 #include "PolygonReport.hpp"
@@ -211,7 +212,7 @@ inline sketch::Svg PolygonScene(const PolygonReport& r, bool wip = false) {
 inline std::string PolygonSketchSvg(const PolygonReport& r) { const sketch::Svg s = PolygonScene(r); return s.Empty() ? "" : s.Xml(); }
 
 // ---- Plan pikiet (tachimetria, GNSS): stanowiska (trojkaty) z nawiazaniami (przerywane), pikiety jako kolka w kolorze prefiksu
-// (T teren, B budynek, D droga, P plot, S slup, Z zielen, K krawedz); kolejno zmierzone pikiety B/D/P/K tego samego prefiksu laczy linia.
+// (kolor zalezy od wpisanego prefiksu); kolejno zmierzone pikiety B/D/P/K tego samego prefiksu laczy linia.
 struct SkPt { std::string name; double n = 0, e = 0, h = 0; bool hasH = false; };
 struct SkStation { std::string name; double n = 0, e = 0; std::vector<SkPt> backs; };
 struct PointSketch { std::string title, subtitle; std::vector<SkStation> stations; std::vector<SkPt> pts; };
@@ -255,23 +256,21 @@ inline sketch::Svg PointsScene(const PointSketch& ps) {
   s.Text(W / 2, 28, ps.title, 16, "middle", true);
   s.Text(W / 2, 48, ps.subtitle, 12);
 
-  static const std::map<char, std::pair<const char*, const char*>> kPref = {   // prefiks -> kolor, opis
-    {'T', {"#2e7d32", "teren"}}, {'B', {"#8d4b1f", "budynek"}}, {'D', {"#555555", "droga"}}, {'P', {"#7b1fa2", "plot"}},
-    {'S', {"#c62828", "slup"}}, {'Z', {"#66bb6a", "zielen"}}, {'K', {"#1565c0", "krawedz"}}};
-  auto pref = [](const std::string& nm) { return nm.empty() || !std::isalpha((unsigned char)nm[0]) ? '?' : (char)std::toupper((unsigned char)nm[0]); };
-  auto color = [&](char c) { auto it = kPref.find(c); return it == kPref.end() ? "#999999" : it->second.first; };
+  // Prefiks wpisuje gracz, wiec kolor wynika z samego prefiksu (ta sama nazwa = ten sam kolor, stabilnie miedzy odswiezeniami szkicu).
+  static const char* const kPalette[] = {"#2e7d32", "#8d4b1f", "#555555", "#7b1fa2", "#c62828", "#66bb6a", "#1565c0", "#e08a00"};
+  auto pref = [](const std::string& nm) { return DetailPrefixOf(nm); };
+  auto color = [&](const std::string& c) { size_t h = 0; for (unsigned char ch : c) h = h * 31 + (std::toupper(ch)); return kPalette[h % 8]; };
 
   for (const SkStation& st : ps.stations) for (const SkPt& b : st.backs) {   // nawiazania: przerywana linia stanowisko -> punkt
     s.Line(X(st.e), Y(st.n), X(b.e), Y(b.n), 1, true);
     s.Tri(X(b.e), Y(b.n), 7, 2); s.Text(X(b.e) + 9, Y(b.n) - 8, b.name, 12, "start", true);
   }
   for (size_t i = 1; i < ps.pts.size(); i++) {                     // linie B/D/P/K: tylko bezposrednio po sobie zmierzone pikiety tego samego prefiksu
-    const char a = pref(ps.pts[i - 1].name), b = pref(ps.pts[i].name);
-    if (a == b && (a == 'B' || a == 'D' || a == 'P' || a == 'K')) s.Line(X(ps.pts[i - 1].e), Y(ps.pts[i - 1].n), X(ps.pts[i].e), Y(ps.pts[i].n), 1);
+    const std::string a = pref(ps.pts[i - 1].name), b = pref(ps.pts[i].name);
+    if (a == b && a.size() >= 1 && (a == "B" || a == "D" || a == "P" || a == "K")) s.Line(X(ps.pts[i - 1].e), Y(ps.pts[i - 1].n), X(ps.pts[i].e), Y(ps.pts[i].n), 1);
   }
-  std::map<char, bool> used;
   for (const SkPt& q : ps.pts) {
-    const char c = pref(q.name); used[c] = true;
+    const std::string c = pref(q.name);
     s.Circ(X(q.e), Y(q.n), 4.5, color(c));
     s.Text(X(q.e) + 7, Y(q.n) - 5, q.name, 11, "start", true);
     if (q.hasH) s.Text(X(q.e) + 7, Y(q.n) + 8, F(q.h, 2), 9, "start");
@@ -280,10 +279,7 @@ inline sketch::Svg PointsScene(const PointSketch& ps) {
 
   s.Line(W - 50, 100, W - 50, 62); s.Head(W - 50, 62, 0, -1, 9); s.Text(W - 50, 118, "N", 12, "middle", true);
   ScaleBar(s, kScale, 60, H - 125);
-  const double ly = H - 90; double lx = 60;                         // legenda
-  if (!ps.stations.empty()) { s.Tri(lx, ly, 7, 2); s.Text(lx + 14, ly + 4, "stanowisko", 11, "start"); lx += 110; }
-  for (const auto& u : used) { auto it = kPref.find(u.first); s.Circ(lx, ly, 4.5, color(u.first)); s.Text(lx + 10, ly + 4, std::string(1, u.first) + " " + (it == kPref.end() ? "inne" : it->second.second), 11, "start"); lx += 100; }
-  s.Text(60, ly + 26, "Plan wg wspolrzednych, polnoc u gory; przy pikiecie nazwa i wysokosc [m]. Linia - kolejne pikiety B/D/P/K; przerywana - nawiazanie.", 11, "start");
+  s.Text(60, H - 64, "Plan wg wspolrzednych, polnoc u gory; przy pikiecie nazwa i wysokosc [m].", 11, "start");   // bez legendy prefiksow: prefiks wpisuje gracz
   return s;
 }
 inline std::string TachySketchSvg(const TachyReport& r) { const sketch::Svg s = PointsScene(TachySketchInput(r)); return s.Empty() ? "" : s.Xml(); }

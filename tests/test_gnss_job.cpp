@@ -92,6 +92,21 @@ static void rtk_receiver_runs_while_pole_stands_and_keeps_fix() {
   Fx g; assert(g.job->SkyPlot().sats.empty());                                      // bez tyczki brak wykresu
 }
 
+static void typed_prefix_names_points_and_numbers_each_prefix() {
+  Fx f; f.menu("pole"); f.advance(30);
+  assert(has(f.label("prefix"), "Prefiks punktow: P") && f.job->TextPrompt("prefix") != "" && f.job->TextValue("prefix") == "P" && f.job->TextPrompt("pole").empty());
+  f.menu("prefix:DROGA"); assert(f.job->TextValue("prefix") == "DROGA");
+  f.menu("prefix:A1"); f.menu("prefix:"); f.menu("prefix:1x");                        // zle prefiksy (cyfra na koncu, pusty, zaczyna sie od cyfry) nie zmieniaja nic
+  assert(f.job->TextValue("prefix") == "DROGA");
+  f.menu("start"); f.advance(10); f.menu("store");
+  f.menu("prefix:B"); f.menu("start"); f.advance(10); f.menu("store");
+  f.menu("prefix:DROGA"); f.menu("start"); f.advance(10); f.menu("store");            // DROGA2, nie pomylone z B1
+  const GnssReport r = f.job->FinishGnss(true);
+  assert(r.points.size() == 3 && r.points[0].name == "DROGA1" && r.points[1].name == "B1" && r.points[2].name == "DROGA2");
+  StateKV st; f.job->SaveState(st); Fx h; h.job->LoadState(st); assert(h.job->TextValue("prefix") == "DROGA");
+  StateKV old; old.Int("prefixIdx", 1); Fx o; o.job->LoadState(old); assert(o.job->TextValue("prefix") == "B");   // stary zapis: indeks predefiniowanego prefiksu
+}
+
 static void registry_lists_gnss() {
   bool found = false;
   for (const JobType& t : JobTypes()) if (t.id == "gnss") { found = t.gnss && t.name == "Pomiar GNSS (RTK)"; }
@@ -273,7 +288,7 @@ static void state_roundtrip_gnss() {
 }
 
 int main() {
-  stakeout_guides_confirms_and_advances(); rtk_receiver_runs_while_pole_stands_and_keeps_fix();
+  stakeout_guides_confirms_and_advances(); rtk_receiver_runs_while_pole_stands_and_keeps_fix(); typed_prefix_names_points_and_numbers_each_prefix();
   registry_lists_gnss(); menu_enablement_follows_state(); pole_blocked_without_ground(); open_sky_fix_then_store();
   store_without_fix_is_flagged(); blocked_sky_never_enables_store(); clock_frozen_means_no_epochs();
   antenna_presets_cycle_and_bias_height(); true_error_columns_when_enabled(); abort_returns_partial_report(); discard_clears_measurement();

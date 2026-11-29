@@ -35,7 +35,7 @@ class TachyStationJob : public Job {
       {"backsight", "Dodaj nawiazanie (lustro)", "najpierw tachimetr; max 5; nie po zmierzeniu punktu; najpierw zmierz poprzednie nawiazanie (stoi tylko jedno lustro)", stationUp_ && fresh && n < kMaxBack && (n == 0 || backs_.back().read)},
       {"unback", "Usun ostatnie nawiazanie", "brak nawiazan; nie po zmierzeniu punktu", n > 0 && fresh},
       {"meas", reflectorless_ ? "Rodzaj pomiaru: bezlustrowy (zmien)" : "Rodzaj pomiaru: na lustro (zmien)", "najpierw tachimetr", stationUp_},
-      {"prefix", std::string("Prefiks szczegolow: ") + kDetailPrefix[prefixIdx_] + " (zmien)", "T teren, B budynek, D droga, P plot, S slup, Z zielen, K krawedz", true},
+      {"prefix", "Prefiks szczegolow: " + prefix_ + " (wpisz)", "dowolny prefiks z liter (np. T, B, DROGA), numeracja osobno dla kazdego", true},
       {"faces", twoFace_ ? "Polozenia lunety: dwa, KL+KP (zmien)" : "Polozenia lunety: jedno (zmien)", "nie po zmierzeniu punktu; dwa = kazdy cel mierzysz w KL i KP, przerzut klawiszem " LV_KEYNAME_FLIP, fresh},
       {"intersect", intersect_ ? "Metoda: wciecie w przod, same kierunki (zmien)" : "Metoda: biegunowa (zmien)", "najpierw tachimetr; wciecie: ten sam punkt (tyczka) mierzysz z dwoch stanowisk, bez odleglosci", stationUp_},
       {"prism", prismUp_ ? "Przestaw tyczke z lustrem" : "Postaw tyczke z lustrem", "najpierw tachimetr; nie w trakcie pomiaru GNSS", stationUp_ && !GnssBusy()},
@@ -52,6 +52,8 @@ class TachyStationJob : public Job {
     return items;
   }
 
+  std::string TextPrompt(const std::string& menuId) const override { return menuId == "prefix" ? "Prefiks szczegolow (litery, np. T, B, DROGA)" : ""; }
+  std::string TextValue(const std::string& menuId) const override { return menuId == "prefix" ? prefix_ : ""; }
   bool NeedsChoice(const std::string& menuId) const override { return menuId == "stake" || (control_ && ((menuId == "station" && !free_) || menuId == "backsight")); }
 
   std::vector<MenuItem> TachyChoices(const std::string& menuId) const override {
@@ -151,7 +153,7 @@ class TachyStationJob : public Job {
     } else if (base == "intersect") {
       intersect_ = !intersect_;
     } else if (base == "prefix") {
-      prefixIdx_ = (prefixIdx_ + 1) % kDetailPrefixCount;
+      if (DetailPrefixProblem(arg).empty()) prefix_ = arg;
     } else if (base == "meas") {
       reflectorless_ = !reflectorless_;
     } else if (base == "faces") {
@@ -250,7 +252,7 @@ class TachyStationJob : public Job {
   void SaveState(StateKV& s) const override {
     s.Bool("control", control_); s.Bool("free", free_); s.Bool("solved", solved_); s.Bool("stakeOn", stakeOn_); s.Bool("stationUp", stationUp_); s.Bool("prismUp", prismUp_);
     s.Bool("oriented", oriented_); s.Bool("reflectorless", reflectorless_); s.Bool("twoFace", twoFace_); s.Bool("errDrawn", errDrawn_); s.Int("face", face_);
-    s.Num("coll", collGon_); s.Num("index", indexGon_); s.Int("prismIdx", prismIdx_); s.Int("prefixIdx", prefixIdx_); s.Bool("intersect", intersect_);
+    s.Num("coll", collGon_); s.Num("index", indexGon_); s.Int("prismIdx", prismIdx_); s.Str("prefix", prefix_); s.Bool("intersect", intersect_);
     s.Int("fwd.n", (long long)fwd_.size());
     for (size_t i = 0; i < fwd_.size(); i++) { const std::string k = "fwd." + std::to_string(i); const FwdObs& o = fwd_[i]; s.Int(k + ".st", o.station); s.Num(k + ".n", o.n); s.Num(k + ".e", o.e); s.Num(k + ".az", o.azDeg); s.Num(k + ".tn", o.tn); s.Num(k + ".te", o.te); } s.Num("az0", az0_); s.Num("freeRms", freeRms_);
     s.Num("st.n", st_.n); s.Num("st.e", st_.e); s.Num("st.h", st_.h); s.Num("st.ih", st_.instrH); s.Num("st.azb", st_.azBackDeg); s.Num("st.az0", st_.az0Deg);
@@ -267,7 +269,9 @@ class TachyStationJob : public Job {
   bool LoadState(const StateKV& s) override {
     control_ = s.GetBool("control"); free_ = s.GetBool("free"); solved_ = s.GetBool("solved"); stakeOn_ = s.GetBool("stakeOn"); stationUp_ = s.GetBool("stationUp"); prismUp_ = s.GetBool("prismUp");
     oriented_ = s.GetBool("oriented"); reflectorless_ = s.GetBool("reflectorless"); twoFace_ = s.GetBool("twoFace"); errDrawn_ = s.GetBool("errDrawn"); face_ = s.GetInt("face", 1);
-    collGon_ = s.GetNum("coll"); indexGon_ = s.GetNum("index"); prismIdx_ = s.GetInt("prismIdx") % kPrismCount; prefixIdx_ = s.GetInt("prefixIdx") % kDetailPrefixCount; az0_ = s.GetNum("az0"); freeRms_ = s.GetNum("freeRms");
+    collGon_ = s.GetNum("coll"); indexGon_ = s.GetNum("index"); prismIdx_ = s.GetInt("prismIdx") % kPrismCount; prefix_ = s.GetStr("prefix");
+    if (!DetailPrefixProblem(prefix_).empty()) prefix_ = kDetailPrefix[s.GetInt("prefixIdx") % kDetailPrefixCount];   // stary zapis: indeks predefiniowanego prefiksu
+    az0_ = s.GetNum("az0"); freeRms_ = s.GetNum("freeRms");
     st_.n = s.GetNum("st.n"); st_.e = s.GetNum("st.e"); st_.h = s.GetNum("st.h"); st_.instrH = s.GetNum("st.ih", 1.5); st_.azBackDeg = s.GetNum("st.azb"); st_.az0Deg = s.GetNum("st.az0");
     stationCp_ = GetControl(s, "stationCp"); stake_ = GetControl(s, "stake");
     backs_.clear(); const int nb = s.GetInt("backs.n");
@@ -472,8 +476,8 @@ class TachyStationJob : public Job {
   }
 
   std::string Store(const TachyReading& r, const TachyResult& res, double prismM, const GridPos& truth, const std::string& note) {
-    const std::string pre = kDetailPrefix[prefixIdx_];
-    int num = 1; for (const TachyPoint& q : points_) if (q.name.compare(0, pre.size(), pre) == 0) num++;   // numeracja osobno dla kazdego prefiksu
+    const std::string pre = prefix_;
+    const int num = NextDetailNumber(points_, pre);                   // numeracja osobno dla kazdego prefiksu
     TachyPoint p; p.name = pre + std::to_string(num); p.timeText = w_.TimeText();
     p.hzGon = r.hzGon; p.vGon = r.vGon; p.slopeM = r.slopeM; p.hDistM = res.hDistM;
     p.dHM = r.slopeM * std::cos(GonToDeg(r.vGon) * TACHY_PI / 180.0);
@@ -500,7 +504,7 @@ class TachyStationJob : public Job {
   bool twoFace_ = false, errDrawn_ = false; int face_ = 1; double collGon_ = 0, indexGon_ = 0; std::string faceNote_;
   bool control_ = false, stationUp_ = false, prismUp_ = false, oriented_ = false, reflectorless_ = false;
   int prismIdx_ = 0; double az0_ = 0;
-  int prefixIdx_ = 0;
+  std::string prefix_ = "T";
   bool intersect_ = false;                                                  // wciecie w przod zamiast pomiaru biegunowego
   struct FwdObs { int station; double n, e, azDeg, tn, te; };               // kierunek ze stanowiska (jego N,E) na punkt o prawdziwym polozeniu tn,te
   std::vector<FwdObs> fwd_;

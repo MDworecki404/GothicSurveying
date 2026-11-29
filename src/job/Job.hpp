@@ -5,6 +5,7 @@
 #include <vector>
 #include "calc/FieldBook.hpp"
 #include "calc/Control.hpp"
+#include "calc/DetailPrefix.hpp"
 #include "calc/GnssReport.hpp"
 #include "calc/Libella.hpp"
 #include "calc/PolygonReport.hpp"
@@ -16,7 +17,7 @@ enum class MarkerKind { Reper, Turning };
 enum class JobKind { Leveling, Gnss, Tachy, Scan, Aerial, Photo, Polygon };
 struct MapLine { double n1, e1, n2, e2; int color; };   // nakladka na mape osnowy: 0 obszar, 1 szereg, 2 dojazd
 
-// Prefiksy nazw mierzonych szczegolow (menu "prefix" w tachimetrii i GNSS): T teren, B budynek, D droga, P plot, S slup, Z zielen, K krawedz; bez G/O/N (osnowa, nawiazania).
+// Dawne predefiniowane prefiksy; zostaly tylko do wczytania starych zapisow stanu (klucz prefixIdx). Teraz prefiks wpisuje gracz (calc/DetailPrefix.hpp).
 inline constexpr const char* kDetailPrefix[] = {"T", "B", "D", "P", "S", "Z", "K"};
 inline constexpr int kDetailPrefixCount = 7;
 struct MenuItem { std::string id, label, hint; bool enabled; std::string section = "", why = ""; };   // section/why: wypelnia Arrange (job/Workflow.hpp)
@@ -111,6 +112,8 @@ class Job {
   virtual JobKind Kind() const { return JobKind::Leveling; }
   virtual TachyReport FinishTachy(bool complete) { (void)complete; return TachyReport{}; }
   virtual std::string FineGuide(const GridPos& poleTruth) const { (void)poleTruth; return ""; }   // wskazowka wytyczania przy milimetrowym ustawianiu tyczki (pusta = nie wytycza)
+  virtual std::string TextPrompt(const std::string& menuId) const { (void)menuId; return ""; }   // niepusty = pozycja menu wymaga wpisania tekstu (tytul okna); wynik: OnMenu("<pozycja>:<tekst>")
+  virtual std::string TextValue(const std::string& menuId) const { (void)menuId; return ""; }    // wartosc poczatkowa wpisywanego tekstu
   virtual bool NeedsChoice(const std::string& menuId) const { (void)menuId; return false; }    // pozycja menu wymaga wyboru punktu z listy (osnowa)
   virtual std::vector<MenuItem> TachyChoices(const std::string& menuId) const { (void)menuId; return {}; }   // lista wyboru: id pozycji "<menuId>:<punkt>"
   virtual std::string TachyFire(double camAzDeg, double camPitchDeg) { (void)camAzDeg; (void)camPitchDeg; return ""; }   // Enter w lunecie; komunikat ASCII

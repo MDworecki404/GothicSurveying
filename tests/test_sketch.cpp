@@ -56,7 +56,8 @@ static void points_sketch_tachy_and_gnss() {
   int dashed = 0; for (const sketch::Prim& p : sc.prims) if (p.t == 'L' && p.dashed) dashed++;
   assert(dashed == 1);                                                   // nawiazanie S1 -> G1
   const std::string svg = TachySketchSvg(t);
-  assert(has(svg, ">B1<") && has(svg, ">S1<") && has(svg, ">G1<") && has(svg, "budynek") && has(svg, "teren") && has(svg, "6 pikiet"));
+  assert(has(svg, ">B1<") && has(svg, ">S1<") && has(svg, ">G1<") && !has(svg, "budynek") && !has(svg, "teren") && has(svg, "6 pikiet"));   // bez legendy prefiksow
+  assert(!has(svg, "stanowisko"));                                       // ani legendy symboli
   save("szkic_tachimetria.svg", svg);
   t.points.clear(); assert(TachySketchSvg(t).empty());                   // bez pikiet nie ma co rysowac
 

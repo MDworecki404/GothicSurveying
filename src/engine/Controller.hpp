@@ -515,6 +515,12 @@ namespace GOTHIC_NAMESPACE {
               []() { ProjUiOpenHome(); } );
   }
 
+  // Pozycja menu z wpisywanym tekstem (prefiks pikiet): wynik wraca jako OnMenu("<pozycja>:<tekst>").
+  inline void CtrlAskText( const std::string& id ) {
+    TextInputStart( gJob->TextPrompt( id ), gJob->TextValue( id ), kDetailPrefixMax, []( const std::string& t ) { return DetailPrefixProblem( t ); },
+      [id]( const std::string& t ) { if ( gJob ) { gJob->OnMenu( id + ":" + t ); HudMessage( ( "Prefiks: " + t ).c_str() ); } }, nullptr );
+  }
+
   inline void CtrlOpenMenu() {
     ProjUiInstallMenuHooks();                           // F1 i pamiec kursora dzialaja tez, gdy robote przywrocono z zapisu bez ekranu glownego
     if ( !gJob ) { ProjUiOpenHome(); return; }
@@ -543,6 +549,7 @@ namespace GOTHIC_NAMESPACE {
       else if ( id == "scope" ) CtrlEnterScope();
       else if ( id == "fine" ) PoleFineEnter();
       else if ( id == "view" || id == "area_set" ) { gJob->OnMenu( id ); CtrlEnterTachyView(); }
+      else if ( !gJob->TextPrompt( id ).empty() ) CtrlAskText( id );
       else if ( gJob->NeedsChoice( id ) ) CtrlOpenChoice( id );
       else if ( id == "rodlen" ) { gRodLenCm = gRodLenCm >= 500.0f ? 300.0f : gRodLenCm + 100.0f; gWorld.RefreshRods(); HudMessage( ( "Lata wysunieta na " + std::to_string( (int)( gRodLenCm / 100.0f ) ) + " m" ).c_str() ); }
       else if ( id == "level" ) LevelOpen( gJob->GetLibella(), gJob->Kind() == JobKind::Leveling || gJob->Kind() == JobKind::Scan ? kLevelBubbleArcmin : kTachyLevelArcmin, gJob->Kind() == JobKind::Leveling ? "niwelatora" : gJob->Kind() == JobKind::Scan ? "skanera" : "tachimetru" );

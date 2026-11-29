@@ -21,7 +21,7 @@ class GnssRover : public Job {
       {"pole", static_ ? (poleUp_ ? "Przestaw odbiornik na statywie" : "Postaw odbiornik na statywie") : poleUp_ ? "Przestaw tyczke z odbiornikiem" : "Postaw tyczke z odbiornikiem", "nie w trakcie pomiaru punktu", !measuring_ || stakeOn_},
       {"fine", "Precyzyjne ustawienie tyczki (milimetry)", "najpierw postaw tyczke; nie w trakcie pomiaru punktu", poleUp_ && (!measuring_ || stakeOn_)},   // obsluguje kontroler
       {"antenna", ant, "nie w trakcie pomiaru punktu", !measuring_},
-      {"prefix", std::string("Prefiks punktow: ") + kDetailPrefix[prefixIdx_] + " (zmien)", "T teren, B budynek, D droga, P plot, S slup, Z zielen, K krawedz", !measuring_},
+      {"prefix", "Prefiks punktow: " + prefix_ + " (wpisz)", "nie w trakcie pomiaru punktu; dowolny prefiks z liter (np. T, B, DROGA), numeracja osobno dla kazdego", !measuring_},
       {"corr", ownBase_ ? "Poprawki RTK: wlasna baza (zmien)" : "Poprawki RTK: siec (zmien)", "nie w trakcie pomiaru punktu; wlasna baza = stawiasz stacje bazowa", !measuring_},
       {"base", baseUp_ ? "Przestaw baze (stacja bazowa)" : "Postaw baze (stacja bazowa)", "tylko przy poprawkach z wlasnej bazy; na punkcie osnowy (2 m) baza zna wspolrzedne", ownBase_ && !measuring_},
       {"start", "Rozpocznij pomiar punktu", "najpierw postaw tyczke", poleUp_ && !measuring_},
@@ -40,6 +40,8 @@ class GnssRover : public Job {
   }
 
   bool NeedsChoice(const std::string& menuId) const override { return menuId == "stake"; }
+  std::string TextPrompt(const std::string& menuId) const override { return menuId == "prefix" ? "Prefiks punktow (litery, np. T, B, DROGA)" : ""; }
+  std::string TextValue(const std::string& menuId) const override { return menuId == "prefix" ? prefix_ : ""; }
   std::vector<MenuItem> TachyChoices(const std::string& menuId) const override {
     std::vector<MenuItem> out; char b[120];
     if (menuId == "stake") for (int i : PendingIdx()) { std::snprintf(b, sizeof b, "%s  N %.3f E %.3f", design_[i].id.c_str(), design_[i].n, design_[i].e); out.push_back({"stake:" + design_[i].id, b, "", true}); }
@@ -79,7 +81,7 @@ class GnssRover : public Job {
       baseOff_[0] = s * r.Normal(); baseOff_[1] = s * r.Normal(); baseOff_[2] = 1.5 * s * r.Normal();
       baseNote_ = known ? "baza na punkcie osnowy" : "baza na dowolnym punkcie (wspolrzedne bazy z bledem)";
     } else if (id == "prefix") {
-      prefixIdx_ = (prefixIdx_ + 1) % kDetailPrefixCount;
+      if (DetailPrefixProblem(arg).empty()) prefix_ = arg;
     } else if (id == "antenna") {
       antIdx_ = (antIdx_ + 1) % kAntennaCount;
     } else if (id == "start") {
@@ -178,7 +180,7 @@ class GnssRover : public Job {
  public:
   bool CanSaveState() const override { return true; }
   void SaveState(StateKV& s) const override {                                // trwajacy pomiar punktu (sesja) nie jest zapisywany: po wczytaniu trzeba go zaczac od nowa
-    s.Bool("poleUp", poleUp_); s.Bool("ownBase", ownBase_); s.Bool("baseUp", baseUp_); s.Int("ant", antIdx_); s.Int("prefixIdx", prefixIdx_);
+    s.Bool("poleUp", poleUp_); s.Bool("ownBase", ownBase_); s.Bool("baseUp", baseUp_); s.Int("ant", antIdx_); s.Str("prefix", prefix_);
     s.Int("design.n", (long long)design_.size()); s.Int("target", target_);                    // wytyczanie w toku (sesja) nie jest zapisywane, lista punktow tak
     for (size_t i = 0; i < design_.size(); i++) { const std::string k = "design." + std::to_string(i); s.Str(k + ".id", design_[i].id); s.Num(k + ".n", design_[i].n); s.Num(k + ".e", design_[i].e); s.Bool(k + ".done", design_[i].done); }
     s.Num("base.n", baseTruth_.n); s.Num("base.e", baseTruth_.e); s.Num("base.h", baseTruth_.h);
@@ -186,7 +188,8 @@ class GnssRover : public Job {
     PutVec(s, "points", points_, PutGnssPoint);
   }
   bool LoadState(const StateKV& s) override {
-    poleUp_ = s.GetBool("poleUp"); ownBase_ = s.GetBool("ownBase"); baseUp_ = s.GetBool("baseUp"); antIdx_ = s.GetInt("ant") % kAntennaCount; prefixIdx_ = s.GetInt("prefixIdx", 3) % kDetailPrefixCount;
+    poleUp_ = s.GetBool("poleUp"); ownBase_ = s.GetBool("ownBase"); baseUp_ = s.GetBool("baseUp"); antIdx_ = s.GetInt("ant") % kAntennaCount; prefix_ = s.GetStr("prefix");
+    if (!DetailPrefixProblem(prefix_).empty()) prefix_ = kDetailPrefix[s.GetInt("prefixIdx", 3) % kDetailPrefixCount];   // stary zapis: indeks predefiniowanego prefiksu
     design_.clear();
     for (int i = 0, nd = s.GetInt("design.n"); i < nd; i++) { const std::string k = "design." + std::to_string(i); design_.push_back({s.GetStr(k + ".id"), s.GetNum(k + ".n"), s.GetNum(k + ".e"), s.GetBool(k + ".done")}); }
     target_ = design_.empty() ? 0 : s.GetInt("target") % (int)design_.size(); stakeOn_ = false;
@@ -286,8 +289,8 @@ class GnssRover : public Job {
 
   void Store(const std::string& forcedNote = "", const std::string& name = "", const GridPos* est = nullptr) {   // name/est: wytyczanie (nazwa punktu projektowego, wskazanie w miejscu tyczki)
     const GnssFix& f = session_->Fix();
-    const std::string pre = kDetailPrefix[prefixIdx_];
-    int num = 1; for (const GnssPoint& q : points_) if (q.name.compare(0, pre.size(), pre) == 0) num++;   // numeracja osobno dla kazdego prefiksu
+    const std::string pre = prefix_;
+    const int num = NextDetailNumber(points_, pre);                   // numeracja osobno dla kazdego prefiksu
     GnssPoint p; p.name = name.empty() ? pre + std::to_string(num) : name; p.timeText = w_.TimeText();
     p.n = est ? est->n : f.n; p.e = est ? est->e : f.e; p.h = f.h; p.solution = GnssSolName(f.type); p.used = f.used; p.pdop = f.pdop;
     p.hRmsMm = f.hRmsMm; p.vRmsMm = f.vRmsMm; p.epochs = f.epochs; p.antennaM = kAntenna[antIdx_];
@@ -307,7 +310,7 @@ class GnssRover : public Job {
   GridPos baseTruth_{0, 0, 0}; double baseOff_[3] = {0, 0, 0}; std::string baseNote_;
   const bool static_; bool ownBase_ = false;      // poprawki: siec (domyslnie, bez bazy: mozna zalozyc pierwsza osnowe) albo wlasna baza
   std::vector<DesignPt> design_; int target_ = 0; bool stakeOn_ = false; GridPos stakeTruth_{0, 0, 0};   // wytyczanie: punkty projektowe, biezacy cel, prawdziwe polozenie tyczki z ostatniej epoki
-  int antIdx_ = 0, prefixIdx_ = 3; double lastEpoch_ = 0, virtT_ = 0; GridPos truth_{0, 0, 0};
+  std::string prefix_ = "P"; int antIdx_ = 0; double lastEpoch_ = 0, virtT_ = 0; GridPos truth_{0, 0, 0};
   std::unique_ptr<GnssSession> session_;
   std::vector<GnssPoint> points_;
 };
