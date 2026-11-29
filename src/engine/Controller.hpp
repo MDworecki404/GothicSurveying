@@ -39,8 +39,46 @@ namespace GOTHIC_NAMESPACE {
   inline zCView*            gStatusPanel = nullptr;  // panel odbiornika GNSS (linie ze Job::StatusLines)
   inline std::string        gStatusText;
 
+  // Wykres nieba (sky plot) obok panelu statusu: N u góry, środek = zenit, brzeg = horyzont; pierścienie co 30 stopni elewacji.
+  // Zielone kropki: satelity użyte, czerwone: zasłonięte maską nieba lub poniżej 10 stopni, żółte duże: profil przeszkód (sektory z horyzontem > 10 stopni).
+  inline zCView*              gSkyPanel = nullptr;
+  inline std::vector<zCView*> gSkyRing, gSkyDots;
+  inline std::string          gSkyKey;
+  inline const int            LV_SKY_PX = 210;                       // bok panelu w pikselach ekranu
+
+  inline void SkyDotsClear( std::vector<zCView*>& v ) { for ( zCView* d : v ) { d->Close(); screen->RemoveItem( d ); delete d; } v.clear(); }
+  inline void SkyClose() { SkyDotsClear( gSkyDots ); SkyDotsClear( gSkyRing ); PanelClose( gSkyPanel ); gSkyKey.clear(); }
+  inline void SkyDot( std::vector<zCView*>& list, const char* tex, int cx, int cy, int size ) {
+    zCView* d = new zCView( screen->anx( cx - size / 2 ), screen->any( cy - size / 2 ), screen->anx( cx + size / 2 ), screen->any( cy + size / 2 ) );
+    d->InsertBack( tex ); d->SetAlphaBlendFunc( zRND_ALPHA_FUNC_BLEND );
+    screen->InsertItem( d ); ViewOpenNow( d ); list.push_back( d );
+  }
+  inline void SkyUpdate( const SkyView& sv ) {
+    if ( sv.sats.empty() ) { SkyClose(); return; }
+    const int S = LV_SKY_PX, x0v = 4020, y0v = 150, px0 = screen->nax( x0v ), py0 = screen->nay( y0v ), cx = px0 + S / 2, cy = py0 + S / 2, R = S / 2 - 16;
+    std::string key;                                                    // klucz zmian: pozycje w pełnych stopniach i stan użycia (rysujemy ponownie tylko po zmianie)
+    for ( const SkySat& s : sv.sats ) key += std::to_string( (int)s.azDeg ) + "," + std::to_string( (int)s.elDeg ) + ( s.used ? "u;" : "x;" );
+    for ( int i = 0; i < 36; i++ ) key += std::to_string( (int)sv.horizonDeg[i] ) + ";";
+    if ( gSkyPanel && gSkyKey == key ) return;
+    gSkyKey = key;
+    if ( !gSkyPanel ) {
+      gSkyPanel = PanelOpen( x0v, y0v, x0v + screen->anx( S ), y0v + screen->any( S ) );
+      gSkyPanel->Print( 3900, 60, "N" ); gSkyPanel->Print( 7600, 3800, "E" ); gSkyPanel->Print( 3950, 7500, "S" ); gSkyPanel->Print( 200, 3800, "W" );
+      const double pi = 3.14159265358979323846;
+      for ( int ring = 0; ring < 3; ring++ ) {                            // horyzont, 30 i 60 stopni
+        const double r = R * ( 1.0 - ring / 3.0 ); const int dots = (int)( 2 * pi * r / 9.0 );
+        for ( int k = 0; k < dots; k++ ) SkyDot( gSkyRing, "LVL_DOTY.TGA", cx + (int)( r * std::sin( 2 * pi * k / dots ) ), cy - (int)( r * std::cos( 2 * pi * k / dots ) ), 2 );
+      }
+    }
+    SkyDotsClear( gSkyDots );
+    const double rad = 3.14159265358979323846 / 180.0;
+    auto at = [&]( double az, double el, double& x, double& y ) { const double r = R * ( 90.0 - el ) / 90.0; x = cx + r * std::sin( az * rad ); y = cy - r * std::cos( az * rad ); };
+    for ( int i = 0; i < 36; i++ ) if ( sv.horizonDeg[i] > 10.0 ) { double x, y; at( i * 10.0 + 5.0, sv.horizonDeg[i], x, y ); SkyDot( gSkyDots, "LVL_DOTY.TGA", (int)x, (int)y, 7 ); }
+    for ( const SkySat& s : sv.sats ) { double x, y; at( s.azDeg, s.elDeg, x, y ); SkyDot( gSkyDots, s.used ? "LVL_DOTG.TGA" : "LVL_DOTR.TGA", (int)x, (int)y, 10 ); }
+  }
+
   inline std::string CtrlFineGuide( const GridPos& poleTruth ) { return gJob ? gJob->FineGuide( poleTruth ) : std::string(); }
-  inline void CtrlCloseJobHud() { PanelClose( gJobHud ); gJobHudText.clear(); PanelClose( gStatusPanel ); gStatusText.clear(); }
+  inline void CtrlCloseJobHud() { PanelClose( gJobHud ); gJobHudText.clear(); PanelClose( gStatusPanel ); gStatusText.clear(); SkyClose(); }
   inline void CtrlEndJob() { gJob.reset(); gWorld.ClearAll(); CtrlCloseJobHud(); }
   inline void CtrlForgetJob() {                        // po zmianie świata: obiekty zniknęły razem ze światem
     gWorld.ForgetAll();                                // najpierw oddaj vob-y, potem callbacki lunety nie dotkną starych obiektów
@@ -542,6 +580,7 @@ namespace GOTHIC_NAMESPACE {
 
   inline void CtrlUpdateStatusPanel() {                // odbiornik GNSS: linie statusu w lewym górnym rogu, odświeżane po zmianie
     const std::vector<std::string> lines = gJob ? gJob->StatusLines() : std::vector<std::string>();
+    SkyUpdate( lines.empty() || !gJob ? SkyView{} : gJob->SkyPlot() );
     if ( lines.empty() ) { PanelClose( gStatusPanel ); gStatusText.clear(); return; }
     std::string text; for ( const std::string& l : lines ) text += l + "|";
     if ( gStatusPanel && text == gStatusText ) return;

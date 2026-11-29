@@ -212,6 +212,7 @@ class TachyStationJob : public Job {
     return "view";
   }
   void Tick() override { gnss_->Tick(); }                                 // epoki odbiornika GNSS plyna w czasie gry
+  SkyView SkyPlot() const override { return gnss_->SkyPlot(); }
   std::vector<std::string> StatusLines() const override { return gnss_->StatusLines(); }   // panel odbiornika, gdy tyczka GNSS stoi
 
   TachyReport FinishTachy(bool complete) override {

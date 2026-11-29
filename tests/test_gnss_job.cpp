@@ -83,6 +83,13 @@ static void rtk_receiver_runs_while_pole_stands_and_keeps_fix() {
   for (double& h : f.w.mask.horizonDeg) h = 0.0;                                    // niebo wolne: fix wraca po krótkiej inicjalizacji
   f.advance(20); assert(has(f.status(), "fix RTK"));
   f.menu("discard"); assert(f.enabled("start") && has(f.status(), "fix RTK"));      // odrzucenie punktu nie wyłącza odbiornika
+  const SkyView sv = f.job->SkyPlot();                                              // wykres nieba: satelity z flagą użycia i profil horyzontu
+  int used = 0; for (const SkySat& s : sv.sats) if (s.used) used++;
+  assert(sv.sats.size() >= 12 && used >= 12 && sv.horizonDeg[0] == 0.0);
+  for (double& h : f.w.mask.horizonDeg) h = 85.0; f.advance(1);
+  const SkyView sb = f.job->SkyPlot(); used = 0; for (const SkySat& s : sb.sats) if (s.used) used++;
+  assert(sb.sats.size() >= 12 && used == 0 && sb.horizonDeg[5] == 85.0);          // maska zasłania wszystko, satelity nadal widać na wykresie (na czerwono)
+  Fx g; assert(g.job->SkyPlot().sats.empty());                                      // bez tyczki brak wykresu
 }
 
 static void registry_lists_gnss() {

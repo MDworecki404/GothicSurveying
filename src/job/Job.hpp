@@ -119,6 +119,7 @@ class Job {
   virtual PolygonReport FinishPolygon(bool complete) { (void)complete; return PolygonReport{}; }   // ciag poligonowy: raport z rachunkiem (po zakonczeniu) albo czesciowy
   virtual GnssReport FinishGnss(bool complete) { (void)complete; return GnssReport{}; }
   virtual void Tick() {}                                          // co klatke (symulacje czasu rzeczywistego)
+  virtual SkyView SkyPlot() const { return {}; }   // wykres nieba odbiornika GNSS obok panelu statusu; puste sats = brak wykresu
   virtual std::vector<std::string> StatusLines() const { return {}; }   // panel statusu (ASCII); pusty = brak panelu
   virtual std::vector<MapLine> MapOverlay() const { return {}; }        // linie do narysowania na mapie osnowy (plan nalotu)
 };

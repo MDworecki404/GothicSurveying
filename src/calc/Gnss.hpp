@@ -57,14 +57,18 @@ inline std::vector<SatDir> GnssSatellites(double tSec) {
   return s;
 }
 
+inline bool GnssIsUsable(const SatDir& d, const SkyMask& m) {
+  return d.elDeg > (std::max)(10.0, m.horizonDeg[(int)std::floor(d.azDeg / 10.0) % 36]);
+}
 inline std::vector<SatDir> GnssUsable(const std::vector<SatDir>& sats, const SkyMask& m) {
   std::vector<SatDir> used;
-  for (const SatDir& d : sats) {
-    const int sector = (int)std::floor(d.azDeg / 10.0) % 36;
-    if (d.elDeg > (std::max)(10.0, m.horizonDeg[sector])) used.push_back(d);
-  }
+  for (const SatDir& d : sats) if (GnssIsUsable(d, m)) used.push_back(d);
   return used;
 }
+
+// Dane do wykresu nieba (sky plot): satelity nad horyzontem (used = nad maską nieba i odcięciem 10 stopni) i profil horyzontu w 36 sektorach.
+struct SkySat { double azDeg, elDeg; bool used; };
+struct SkyView { std::vector<SkySat> sats; double horizonDeg[36] = {}; };
 
 // PDOP z macierzy geometrii; 99 gdy < 4 satelitów albo macierz osobliwa.
 inline double GnssPdop(const std::vector<SatDir>& used) {
@@ -153,6 +157,7 @@ struct GnssFix {
   double n = 0, e = 0, h = 0;                      // średnia z epok, H po odjęciu ustawionej wysokości anteny
   double hRmsMm = 0, vRmsMm = 0;
   double blockedPct = 0, nearestObstacleM = 100.0;   // zasłonięcie nieba nad odcięciem 10 stopni [%] i najbliższa przeszkoda [m]
+  SkyView sky;
 };
 
 // Jedna sesja punktu: kolejne epoki co 1 s. Błąd = systematyczny (losowany przy zmianie typu rozwiązania, 0,5 sigma)
@@ -168,6 +173,8 @@ class GnssSession {
   void Step(double tSec, const SkyMask& mask) {
     const std::vector<SatDir> sats = GnssSatellites(tSec + skyOffsetSec_), used = GnssUsable(sats, mask);
     fix_.visible = 0; for (const SatDir& d : sats) if (d.elDeg > 10.0) fix_.visible++;
+    fix_.sky.sats.clear(); for (const SatDir& d : sats) fix_.sky.sats.push_back({d.azDeg, d.elDeg, GnssIsUsable(d, mask)});
+    for (int i = 0; i < 36; i++) fix_.sky.horizonDeg[i] = mask.horizonDeg[i];
     fix_.used = (int)used.size(); fix_.pdop = GnssPdop(used); fix_.multipath = GnssMultipath(mask);
     fix_.blockedPct = GnssSkyBlockedPct(mask); fix_.nearestObstacleM = mask.nearestObstacleM;
     auto classify = [&] {

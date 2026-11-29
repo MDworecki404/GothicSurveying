@@ -114,6 +114,8 @@ class GnssRover : public Job {
     }
   }
 
+  SkyView SkyPlot() const override { return session_ ? session_->Fix().sky : SkyView{}; }
+
   std::vector<std::string> StatusLines() const override {
     if (!session_) {
       if (!poleUp_) return ownBase_ && !baseUp_ ? std::vector<std::string>{"Wlasna baza nie stoi - bez poprawek wynik autonomiczny"} : std::vector<std::string>{};
