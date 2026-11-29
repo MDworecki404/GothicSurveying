@@ -46,4 +46,23 @@ static void polygon_sketch_anchored_and_closed() {
   PolygonReport bad; assert(PolygonSketchSvg(bad).empty());              // brak wyniku: nie ma czego rysowac
 }
 
-int main() { level_sketch_anchored_and_long(); polygon_sketch_anchored_and_closed(); std::printf("test_sketch OK\n"); return 0; }
+static void points_sketch_tachy_and_gnss() {
+  TachyReport t; t.stationName = "S1"; t.stationN = 1000; t.stationE = 2000;
+  TachyBacksight b; b.name = "G1"; b.azGon = 300; b.distCoordM = 40; t.backsights.push_back(b);   // 300g = zachod od stanowiska
+  const char* nm[] = {"T1", "B1", "B2", "B3", "T2", "D1"}; const double pn[] = {1010, 1020, 1020, 1030, 1005, 990}, pe[] = {2010, 2015, 2025, 2025, 1995, 2030};
+  for (int i = 0; i < 6; i++) { TachyPoint p; p.name = nm[i]; p.n = pn[i]; p.e = pe[i]; p.h = 100 + i; t.points.push_back(p); }
+  const sketch::Svg sc = PointsScene(TachySketchInput(t));
+  assert(!sc.Empty() && sc.w == 900);
+  int dashed = 0; for (const sketch::Prim& p : sc.prims) if (p.t == 'L' && p.dashed) dashed++;
+  assert(dashed == 1);                                                   // nawiazanie S1 -> G1
+  const std::string svg = TachySketchSvg(t);
+  assert(has(svg, ">B1<") && has(svg, ">S1<") && has(svg, ">G1<") && has(svg, "budynek") && has(svg, "teren") && has(svg, "6 pikiet"));
+  save("szkic_tachimetria.svg", svg);
+  t.points.clear(); assert(TachySketchSvg(t).empty());                   // bez pikiet nie ma co rysowac
+
+  GnssReport g; for (int i = 0; i < 3; i++) { GnssPoint p; p.name = "T" + std::to_string(i + 1); p.n = 5500000 + 10.0 * i; p.e = 6500000 + 7.0 * i; p.h = 150; g.points.push_back(p); }
+  const std::string sg = GnssSketchSvg(g); assert(has(sg, "GNSS") && has(sg, ">T3<") && !has(sg, "stanowisko"));
+  save("szkic_gnss.svg", sg);
+}
+
+int main() { level_sketch_anchored_and_long(); polygon_sketch_anchored_and_closed(); points_sketch_tachy_and_gnss(); std::printf("test_sketch OK\n"); return 0; }

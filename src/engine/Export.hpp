@@ -80,6 +80,7 @@ namespace GOTHIC_NAMESPACE {
     if ( aborted ) return WriteBytes( dir + "/pomiar_tachimetryczny_przerwany.csv", TachyToCsv( r ) );
     bool ok = WriteBytes( dir + "/pomiar_tachimetryczny.csv", TachyToCsv( r ) );
     ok = WriteBytes( dir + "/pomiar_tachimetryczny.docx", TachyBuildDocx( r ) ) && ok;
+    if ( !r.trig ) { const std::string sk = TachySketchSvg( r ); if ( !sk.empty() ) ok = WriteBytes( dir + "/pomiar_tachimetryczny_szkic.svg", sk ) && ok; }   // szkic pikiet
     return ok;
   }
 
@@ -100,6 +101,7 @@ namespace GOTHIC_NAMESPACE {
     if ( aborted ) return WriteBytes( dir + "/pomiar_gnss_przerwany.csv", GnssToCsv( r ) );
     bool ok = WriteBytes( dir + "/pomiar_gnss.csv", GnssToCsv( r ) );
     ok = WriteBytes( dir + "/pomiar_gnss.docx", GnssBuildDocx( r ) ) && ok;
+    { const std::string sk = GnssSketchSvg( r ); if ( !sk.empty() ) ok = WriteBytes( dir + "/pomiar_gnss_szkic.svg", sk ) && ok; }   // szkic punktow
     return ok;
   }
 

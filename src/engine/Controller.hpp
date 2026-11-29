@@ -453,6 +453,21 @@ namespace GOTHIC_NAMESPACE {
     HudMessage( id.empty() ? "Blad zapisu osnowy" : ( "Zalozono punkt osnowy " + id ).c_str() );
   }
 
+  // Szkic polowy bieżącej roboty (stan "w toku"): niwelacja, poligon, tachimetria i GNSS; pozostałe roboty nie mają szkicu.
+  inline void CtrlShowSketch() {
+    if ( !gJob ) return;
+    sketch::Svg sc( 0, 0 );
+    switch ( gJob->Kind() ) {
+      case JobKind::Leveling: sc = LevelScene( gJob->Finish( false ), true ); break;
+      case JobKind::Polygon:  sc = PolygonScene( gJob->FinishPolygon( false ), true ); break;
+      case JobKind::Tachy:    { const TachyReport r = gJob->FinishTachy( false ); if ( !r.trig ) sc = PointsScene( TachySketchInput( r, true ) ); break; }
+      case JobKind::Gnss:     sc = PointsScene( GnssSketchInput( gJob->FinishGnss( false ), true ) ); break;
+      default: break;
+    }
+    if ( sc.Empty() ) { HudMessage( "Szkic pojawi sie po pierwszych pomiarach (pikiety, odcinki ciagu)" ); return; }
+    MapOpenSketch( sc );
+  }
+
   // Narzedzia niezalezne od projektu: osnowa swiata, mapa, teleport, usuwanie osnowy, poziomowanie instrumentow. Lewo wraca na ekran glowny.
   inline void CtrlOpenToolsMenu() {
     MenuOpen( MenuView{ "Osnowa i narzedzia", { { "world", "Zaladuj osnowe geodezyjna swiata", "", true }, { "control", "Pokaz osnowe", "", true }, { "map", "Mapa osnowy", "", true }, { "tp", "Teleport do punktu osnowy", "", true }, { "rm", "Usun osnowe", "", true },
@@ -472,6 +487,8 @@ namespace GOTHIC_NAMESPACE {
       v.items.push_back( { "level", "Poziomuj instrument (libella)", "", true } );
     if ( gJob->Kind() == JobKind::Aerial || gJob->Kind() == JobKind::Photo ) v.items.push_back( { "preview", "Podglad planu nalotu", "najpierw zdefiniuj obszar (min. 3 wierzcholki)", !gJob->MapOverlay().empty() } );
     v.items.push_back( { "map", "Mapa osnowy", "", true } );
+    if ( gJob->Kind() == JobKind::Leveling || gJob->Kind() == JobKind::Polygon || gJob->Kind() == JobKind::Tachy || gJob->Kind() == JobKind::Gnss )
+      v.items.push_back( { "sketch", "Pokaz szkic polowy", "dotychczasowe pomiary; pelny szkic (SVG) zapisuje sie po zakonczeniu", true } );
     v.items.push_back( { "tp", "Teleport do punktu osnowy", "", true } );
     v.items.push_back( { "abort", "Przerwij robote (bez dziennika)", "", true } );
     v.items = Arrange( gJob->Kind(), v.items );                   // sekcje, stala kolejnosc, powody niedostepnosci; "Przerwij" zawsze ostatnie
@@ -492,6 +509,7 @@ namespace GOTHIC_NAMESPACE {
       else if ( id == "rodlen" ) { gRodLenCm = gRodLenCm >= 500.0f ? 300.0f : gRodLenCm + 100.0f; gWorld.RefreshRods(); HudMessage( ( "Lata wysunieta na " + std::to_string( (int)( gRodLenCm / 100.0f ) ) + " m" ).c_str() ); }
       else if ( id == "level" ) LevelOpen( gJob->GetLibella(), gJob->Kind() == JobKind::Leveling || gJob->Kind() == JobKind::Scan ? kLevelBubbleArcmin : kTachyLevelArcmin, gJob->Kind() == JobKind::Leveling ? "niwelatora" : gJob->Kind() == JobKind::Scan ? "skanera" : "tachimetru" );
       else if ( id == "map" ) MapOpen();
+      else if ( id == "sketch" ) CtrlShowSketch();
       else if ( id == "preview" ) MapOpenPlan( gJob->MapOverlay() );
       else if ( id == "area_map" ) MapOpen( true, []( double e1, double n1, double e2, double n2, double ang ) {   // wspolrzedne mapy (metry ukladu gry) -> siatka N/E
         if ( !gJob ) return;

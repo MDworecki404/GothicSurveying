@@ -90,6 +90,8 @@ Enter na pomiarze z listy otwiera jego menu: szczegóły, pliki wynikowe, otwarc
 
 **Usuń bieżący projekt i jego wyniki** („Projekty”, z potwierdzeniem, domyślnie „Nie”) kasuje folder projektu i foldery wyników wszystkich jego pomiarów (osnowy nie rusza); niedostępne przy pomiarze w toku. Zmiana nazwy projektu przenosi jego folder; zapisy gry z trwającą robotą, zrobione pod starą nazwą, wznowią pomiar w projekcie `Luzem_<świat>`.
 
+**Szkic polowy w trakcie roboty:** w menu pomiaru (niwelacja, poligon, tachimetria, GNSS) pozycja „Pokaż szkic polowy” rysuje dotychczasowy szkic na ekranie (Enter zamyka); po zakończeniu ten sam szkic trafia do pliku SVG w folderze wyników (otwórz w przeglądarce).
+
 ## Poprawianie błędów w trakcie roboty
 
 - „Powtórz odczyty na tym stanowisku” kasuje odczyty bieżącego stanowiska (np. po pomyłce przy wpisywaniu), a „Przestaw niwelator” pozwala
@@ -257,7 +259,7 @@ Zły kąt poprawisz przez „Powtórz stanowisko” (przy kilku stanowiskach z l
 
 **Rachunek** (jak w przewodniku): `A(i,i+1) = A(i−1,i) + β − 200g`, `f_β = A_p + Σβ − n·200g − A_k`, `v_β = −f_β/n`, `f_x = X_A + ΣΔX − X_B`, poprawki liniowe proporcjonalnie do długości boków; w poligonie `Σβ = (n−2)·200g` (kąty wewnętrzne) albo `(n+2)·200g` (zewnętrzne), `f_x = ΣΔX`.
 **Limity odchyłek to założenie symulatora**, nie wartości z instrukcji: `f_β,dop = 2·m_β·√n` (m_β = 5″, szum kierunku tachimetru) oraz `f_d,dop` z błędów odległości (2 mm + 2 ppm, średnia z dwóch pomiarów) i z wpływu błędu kąta; raport mówi o tym wprost.
-Wyniki: `pomiar_poligonowy.csv` i `.docx` (dziennik kątów, boków, azymuty i przyrosty, współrzędne; opcja prawdziwego błędu dodaje `blad_N_m`, `blad_E_m`, `blad_2D_m`) oraz `pomiar_poligonowy_szkic.svg` (szkic polowy: plan wg współrzędnych, nawiązania, boki, łuki kątów), przerwany: `pomiar_poligonowy_przerwany.csv`. Zapis gry w trakcie pomiaru wznawia go ze stanu.
+Wyniki: `pomiar_poligonowy.csv` i `.docx` (dziennik kątów, boków, azymuty i przyrosty, współrzędne; opcja prawdziwego błędu dodaje `blad_N_m`, `blad_E_m`, `blad_2D_m`) oraz `pomiar_poligonowy_szkic.svg` (szkic polowy: plan wg współrzędnych, nawiązania, boki, łuki kątów). Tachimetria zapisuje `pomiar_tachimetryczny_szkic.svg`, a pomiar GNSS `pomiar_gnss_szkic.svg` (plan pikiet: stanowiska, nawiązania, kolory wg prefiksu, linie łączące kolejne pikiety B/D/P/K, skala i północ), przerwany: `pomiar_poligonowy_przerwany.csv`. Zapis gry w trakcie pomiaru wznawia go ze stanu.
 Ograniczenia: tylko sytuacja (bez wysokości), bez redukcji do układu odwzorowania i poprawki atmosferycznej, bez wyrównania ścisłego i punktów węzłowych; nawiązania muszą być punktami osnowy; pojedyncze obserwacje nie trafiają jeszcze do `odczyty_biezace.csv`.
 
 ## Skaner laserowy naziemny

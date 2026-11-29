@@ -196,6 +196,46 @@ namespace GOTHIC_NAMESPACE {
     gMapTop->PrintCXY( zSTRING( title ) ); gMapBottom->PrintCXY( zSTRING( foot ) );
   }
 
+  // Szkic polowy w grze: ta sama scena co plik SVG (calc/Sketch.hpp), rysowana kropkami i tekstem na panelu (jak plan nalotu).
+  // Kolory kropek: zolty - zasadnicze, zielony - pomocnicze (nawiazania, pikiety), czerwony - katy i punkty nawiazania. Enter / klawisz menu zamyka.
+  inline void MapOpenSketch( const sketch::Svg& sc ) {
+    if ( MapActive() || sc.Empty() ) return;
+    const int sw = screen->nax( 8192 ), sh = screen->nay( 8192 ), bar = 38, gap = 6;
+    int H = (int)( sh * 0.80 ), W = (int)( H * sc.w / sc.h );
+    if ( W > (int)( sw * 0.94 ) ) { W = (int)( sw * 0.94 ); H = (int)( W * sc.h / sc.w ); }
+    const int total = H + 2 * bar + 2 * gap, x0 = ( sw - W ) / 2, y0 = ( sh - total ) / 2, my0 = y0 + bar + gap;
+    gMapTop    = PanelOpen( screen->anx( x0 ), screen->any( y0 ), screen->anx( x0 + W ), screen->any( y0 + bar ) );
+    gMapPanel  = PanelOpen( screen->anx( x0 ), screen->any( my0 ), screen->anx( x0 + W ), screen->any( my0 + H ) );
+    gMapBottom = PanelOpen( screen->anx( x0 ), screen->any( my0 + H + gap ), screen->anx( x0 + W ), screen->any( my0 + H + gap + bar ) );
+    ogame->Pause();
+    const double k = (double)W / sc.w;
+    auto PX = [&]( double x ) { return x0 + (int)( x * k ); };
+    auto PY = [&]( double y ) { return my0 + (int)( y * k ); };
+    static const char* tex[3] = { "LVL_DOTY.TGA", "LVL_DOTG.TGA", "LVL_DOTR.TGA" };
+    int dots = 0; const int kMaxDots = 3000;
+    auto dot = [&]( int role, int x, int y, int size ) { if ( dots < kMaxDots ) { MapDot( tex[role], x, y, size ); dots++; } };
+    auto line = [&]( int role, bool dashed, int ax, int ay, int bx, int by ) {
+      const double len = hypot( (double)( bx - ax ), (double)( by - ay ) ), step = dashed ? 12.0 : 6.0;
+      const int n = (int)( std::max )( 1.0, len / step );
+      for ( int i = 0; i <= n; i++ ) { if ( dashed && ( i % 2 ) ) continue; dot( role, ax + (int)( ( bx - ax ) * (double)i / n ), ay + (int)( ( by - ay ) * (double)i / n ), 4 ); }
+    };
+    for ( const sketch::Prim& p : sc.prims ) {
+      if ( p.t == 'L' ) line( p.role, p.dashed, PX( p.x1 ), PY( p.y1 ), PX( p.x2 ), PY( p.y2 ) );
+      else if ( p.t == 'M' ) dot( p.shape == 't' ? 2 : p.role == 1 ? 1 : 0, PX( p.x1 ), PY( p.y1 ), (std::max)( p.shape == 't' ? 12 : 8, (int)( p.r * k * 2.0 ) ) );
+      else if ( p.t == 'H' ) dot( p.role, PX( p.x1 ), PY( p.y1 ), 6 );
+      else if ( p.t == 'A' ) {
+        const int steps = (int)( std::max )( 6.0, p.r * k * fabs( p.a1 ) / 7.0 );
+        for ( int i = 0; i <= steps; i++ ) { const double a = p.a0 + p.a1 * i / steps; dot( 2, PX( p.x1 + p.r * sin( a ) ), PY( p.y1 - p.r * cos( a ) ), 4 ); }
+      } else if ( p.t == 'T' && p.size >= 10 ) {                                       // male podpisy (wysokosci) pomijamy: w grze byloby ciasno
+        const double wpx = 7.0 * (double)p.text.size();                                 // szerokosc napisu szacowana (czcionka ~7 px na znak)
+        const double left = PX( p.x1 ) - ( p.anchor == 1 ? wpx / 2 : p.anchor == 2 ? wpx : 0.0 );
+        gMapPanel->Print( (int)( 8192.0 * ( left - x0 ) / W ), (int)( 8192.0 * ( PY( p.y1 ) - 9 - my0 ) / H ), zSTRING( p.text.c_str() ) );
+      }
+    }
+    char foot[160]; sprintf( foot, "Szkic jest tez zapisywany w pliku SVG po zakonczeniu pomiaru   Enter - zamknij" );
+    gMapTop->PrintCXY( zSTRING( sc.title.c_str() ) ); gMapBottom->PrintCXY( zSTRING( foot ) );
+  }
+
   inline void MapTick() {
     if ( !gMapPanel ) return;
     if ( gMapPick ) { MapPickTick(); return; }

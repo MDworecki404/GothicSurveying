@@ -40,7 +40,7 @@ inline const std::vector<Slot>& Table() {
     {"level", Section::Measure}, {"camera", Section::Measure}, {"prefix", Section::Measure}, {"intersect", Section::Measure}, {"confirm", Section::Measure}, {"design", Section::Prep},
     {"adjust", Section::Results}, {"adjust_cancel", Section::Results}, {"products", Section::Results}, {"products_cancel", Section::Results}, {"calc", Section::Results}, {"savectl", Section::Results},
     {"ortho", Section::Results}, {"ortho_cancel", Section::Results}, {"finish", Section::Results},
-    {"preview", Section::Tools}, {"map", Section::Tools}, {"tp", Section::Tools},
+    {"preview", Section::Tools}, {"map", Section::Tools}, {"sketch", Section::Tools},{"tp", Section::Tools},
     {"corr", Section::Advanced}, {"mode", Section::Advanced}, {"prismh", Section::Advanced}, {"faces", Section::Advanced}, {"rgb", Section::Advanced},
     {"reg", Section::Advanced}, {"azimuth", Section::Advanced}, {"follow", Section::Advanced}, {"calib", Section::Advanced},
     {"battery", Section::Advanced}, {"profile", Section::Advanced},
