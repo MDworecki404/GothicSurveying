@@ -1,3 +1,4 @@
+#include <float.h>
 #include "Keys.hpp"
 #include "job/Jobs.hpp"
 #include "job/Workflow.hpp"
@@ -36,6 +37,14 @@ namespace GOTHIC_NAMESPACE
     // diagnostyka: konstruktor statyczny wykonuje się przy załadowaniu DLL przez Union
     struct LvLoadProbe { LvLoadProbe() { SvTrace( "1. DLL zaladowana" ); } } lvLoadProbe;
 
+    // Gothic ustawia x87 na 24-bitowa mantyse (float); wtedy suma 5 500 000 m + szum jest zaokraglana do 0,5 m (osnowa, wspolrzedne).
+    // Na czas kodu wtyczki wlaczamy 53 bity (double) i przywracamy ustawienie gry przed oryginalna funkcja silnika.
+    struct FpDouble {
+        unsigned old = 0; bool ok = false;
+        FpDouble() { ok = _controlfp_s( &old, 0, 0 ) == 0 && _controlfp_s( nullptr, _PC_53, _MCW_PC ) == 0; }
+        ~FpDouble() { if ( ok ) _controlfp_s( nullptr, old, _MCW_PC ); }
+    };
+
     // Pętla klatki: zCWorld::Render (sprawdzone w grze). Tylko dla świata gry, nie dla podglądów przedmiotów.
     // ControllerTick() przed oryginałem, żeby zbliżenie lunety (FOV) obowiązywało w tej samej klatce.
     // Zapis gry w trakcie roboty: stan roboty trafia do GothicSurveying/stan_slot<N>.txt; wczytanie zapisu wznawia robote (patrz ControllerTick).
@@ -43,6 +52,7 @@ namespace GOTHIC_NAMESPACE
     void oCGame::WriteSavegame_Hooked( int slot, int flag )
     {
         (this->*oCGame_WriteSavegame_Ivk)( slot, flag );
+        FpDouble fp;
         CtrlSaveJobState( slot );
     }
     auto oCGame_LoadSavegame_Ivk = Union::CreateHook(ADDRESS_OF(&oCGame::LoadSavegame), &oCGame::LoadSavegame_Hooked);
@@ -54,7 +64,7 @@ namespace GOTHIC_NAMESPACE
     auto zCWorld_Render_Ivk = Union::CreateHook(ADDRESS_OF(&zCWorld::Render), &zCWorld::Render_Hooked);
     void zCWorld::Render_Hooked( zCCamera& cam )
     {
-        if ( this == ogame->GetWorld() ) ControllerTick();
+        if ( this == ogame->GetWorld() ) { FpDouble fp; ControllerTick(); }
         (this->*zCWorld_Render_Ivk)( cam );
     }
 }
