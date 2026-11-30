@@ -158,7 +158,7 @@ class TachyStationJob : public Job {
       reflectorless_ = !reflectorless_;
     } else if (base == "faces") {
       SetTwoFace(!twoFace_);
-      ClearReadings();
+      half_.valid = false; face_ = 1; lastMsg_.clear();   // odczyty nawiazan i orientacja zostaja; ginie tylko niedokonczone KL
     }
     // "view": kontroler otwiera luneta; "finish": kontroler wywoluje FinishTachy(true)
   }

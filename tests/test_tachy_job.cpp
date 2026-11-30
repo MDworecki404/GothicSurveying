@@ -336,8 +336,9 @@ static void single_face_in_two_face_mode_has_errors_and_kp_needs_kl() {
   f.job->TachyFlip();
   f.readBack(1); f.job->TachyFlip();                                               // KL i KP na nawiazaniu
   assert(has(f.readBack(1), "Nawiazanie"));
-  f.menu("faces");                                                                 // przelaczenie trybu kasuje orientacje
-  assert(f.job->FinishTachy(true).backsights.empty() && has(f.label("faces"), "jedno"));
+  f.menu("faces");                                                                 // przelaczenie trybu zostawia zmierzone nawiazania i orientacje
+  assert(f.job->FinishTachy(true).backsights.size() == 1 && has(f.label("faces"), "jedno"));
+  assert(has(f.fireAt(f.w.prism, 1.5), "T1"));                                     // punkt mierzy sie od razu, bez ponownego nawiazania
 }
 
 static const GridPos ST{5500000.0, 6500000.0, 100.0}, G1p{5500100.0, 6500000.0, 100.0}, G2p{5500000.0, 6500080.0, 100.0}, G3p{5500040.0, 6500033.0, 100.0};
