@@ -128,7 +128,50 @@ static void csv_header_and_rows() {
   assert(lines == 1 + pl.strips.size());
 }
 
+static double Rad(double d) { return d * 3.14159265358979323846 / 180.0; }
+
+static void oblique_off_is_identity() {                                         // skos 0 i krzyz wylaczony: plan jak dotad
+  FlightParams p = Square(); const FlightPlan base = PlanFlight(p, {N0, E0});
+  p.obliqueDeg = 0; p.crossFull = false; const FlightPlan pl = PlanFlight(p, {N0, E0});
+  assert(pl.ok && pl.offsetM == 0.0 && pl.strips.size() == base.strips.size() && base.strips.size() == 3);
+  for (size_t k = 0; k < pl.strips.size(); k++) assert(near(pl.strips[k].a.e, base.strips[k].a.e) && near(pl.strips[k].b.n, base.strips[k].b.n));
+  assert(near(pl.swathM, 2.0 * 50.0 * std::tan(Rad(30.0)), 1e-9));
+}
+
+static void oblique_swath_and_offset() {
+  FlightParams p = Square(); p.obliqueDeg = 25; const FlightPlan pl = PlanFlight(p, {N0, E0});
+  assert(pl.ok && near(pl.swathM, 50.0 * (std::tan(Rad(55.0)) - std::tan(Rad(-5.0))), 1e-6) && near(pl.offsetM, 50.0 * std::tan(Rad(25.0)), 1e-6));
+}
+
+static void oblique_ground_centers_even() {                                     // srodki pasow naziemnych (os lotu + offset na prawo od kierunku lotu) rowno co spacing
+  FlightParams p = Square(); p.aglM = 10; p.obliqueDeg = 45; const FlightPlan pl = PlanFlight(p, {N0, E0});
+  assert(pl.ok && pl.strips.size() >= 4);
+  std::vector<double> c;
+  for (const Strip& s : pl.strips) { const double right = s.b.n > s.a.n ? 1.0 : -1.0; c.push_back(s.a.e + right * pl.offsetM); }   // lot na polnoc: prawo = wschod
+  for (size_t k = 1; k < c.size(); k++) assert(near(c[k] - c[k - 1], pl.spacingM, 1e-6));
+  assert(c.front() - pl.spacingM <= E0 && c.back() + pl.spacingM >= E0 + 100.0);
+}
+
+static void oblique_too_steep_refused() {
+  FlightParams p = Square(); p.obliqueDeg = 60; const FlightPlan pl = PlanFlight(p, {N0, E0}); assert(!pl.ok && !pl.msg.empty());
+}
+
+static void cross_full_doubles_strips() {
+  FlightParams p = Square(); const FlightPlan base = PlanFlight(p, {N0, E0});
+  p.crossFull = true; const FlightPlan pl = PlanFlight(p, {N0, E0});
+  const size_t n = base.strips.size(); assert(pl.ok && pl.strips.size() == 2 * n && pl.crossCount == (int)n);
+  for (size_t k = 0; k < n; k++) assert(near(pl.strips[k].a.n, pl.strips[k].b.n, 1e-6) == false);          // glowne: wzdluz N
+  for (size_t k = n; k < 2 * n; k++) assert(near(pl.strips[k].a.n, pl.strips[k].b.n, 1e-6));              // krzyz: wzdluz E
+  for (size_t k = 0; k < pl.strips.size(); k++) assert(pl.strips[k].id == (int)k);
+}
+
+static void cross_full_overrides_calib() {
+  FlightParams p = Square(); p.crossFull = true; const size_t a = PlanFlight(p, {N0, E0}).strips.size();
+  p.crossStrips = 3; assert(PlanFlight(p, {N0, E0}).strips.size() == a);
+}
+
 int main() {
   square_plan_values(); degenerate_area_refused(); concave_u_shape_splits(); battery_swaps(); takeoff_is_quick(); cross_strips_perpendicular(); cross_strips_in_concave_area(); rect_from_corners(); csv_header_and_rows();
+  oblique_off_is_identity(); oblique_swath_and_offset(); oblique_ground_centers_even(); oblique_too_steep_refused(); cross_full_doubles_strips(); cross_full_overrides_calib();
   std::puts("test_flight OK"); return 0;
 }

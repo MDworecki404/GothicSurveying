@@ -34,13 +34,15 @@ struct FlightParams {
   std::vector<PlanPt> area;
   double stripAzDeg = 0, aglM = 50, speedMps = 5, sidelapPct = 30, batteryMin = 25, reservePct = 25;
   bool followTerrain = true;
+  double obliqueDeg = 0;                                           // skos skanera w poprzek toru (0 = wylaczony); skaner patrzy na prawo od kierunku lotu
+  bool crossFull = false;                                          // pelny nalot krzyzowy: drugi komplet szeregow prostopadlych (zastepuje szeregi kalibracyjne)
   int crossStrips = 0;                                             // szeregi kalibracyjne: tyle szeregow prostopadlych do glownych (0 = brak); daja obserwowalnosc pitch/yaw boresightu
   SensorSpec sensor;
 };
 struct Strip { int id; PlanPt a, b; double lengthM; int sortie = 0; };   // a->b = kierunek lotu; sortie = numer lotu na jednej baterii
 struct FlightPlan {
   std::vector<Strip> strips;
-  double swathM = 0, spacingM = 0, scanTimeS = 0, flightTimeS = 0, estDensityPtsM2 = 0;
+  double swathM = 0, offsetM = 0, spacingM = 0, scanTimeS = 0, flightTimeS = 0, estDensityPtsM2 = 0;
   int crossCount = 0;                                              // ile ostatnich szeregow to szeregi kalibracyjne
   int sorties = 1;                                                 // liczba lotow (baterii): po wyczerpaniu dron wraca do bazy, wymienia baterie i leci dalej
   bool ok = false; std::string msg;
@@ -52,11 +54,14 @@ inline FlightPlan PlanFlight(const FlightParams& p, PlanPt home) {
   double area2 = 0;
   for (size_t i = 0, j = p.area.size() - 1; i < p.area.size(); j = i++) area2 += p.area[j].e * p.area[i].n - p.area[i].e * p.area[j].n;
   if (std::fabs(area2) / 2.0 < 1.0) { pl.msg = "pole obszaru zbyt male (mniej niz 1 m2)"; return pl; }
-  pl.swathM = 2.0 * p.aglM * std::tan(p.sensor.fovDeg * pi / 360.0);
+  if (p.obliqueDeg + p.sensor.fovDeg / 2.0 >= 85.0) { pl.msg = "skos skanera zbyt duzy (krawedz pasa blisko poziomu)"; return pl; }
+  const double tilt = p.obliqueDeg * pi / 180.0, half = p.sensor.fovDeg * pi / 360.0;
+  pl.swathM = p.aglM * (std::tan(tilt + half) - std::tan(tilt - half)); pl.offsetM = p.aglM * std::tan(tilt);   // pas naziemny asymetryczny: srodek przesuniety o offsetM
   pl.spacingM = pl.swathM * (1.0 - p.sidelapPct / 100.0);
   if (pl.spacingM < 0.5) { pl.msg = "odstep szeregow zbyt maly (zakladka lub AGL)"; return pl; }
   // Szeregi o azymucie azDeg (0 = wzdluz N). count > 0: tyle linii rownomiernie w poprzek obszaru; count <= 0: linie co spacing, wysrodkowane.
   auto build = [&](double azDeg, int count, double spacing) {
+    const double off = pl.offsetM;
     const double az = azDeg * pi / 180.0, ca = std::cos(az), sa = std::sin(az), n0 = p.area[0].n, e0 = p.area[0].e;
     struct UV { double u, v; };
     std::vector<UV> q;                                              // u wzdluz szeregow, v w poprzek (v = wschod dla azymutu 0)
@@ -76,7 +81,8 @@ inline FlightPlan PlanFlight(const FlightParams& p, PlanPt home) {
       for (size_t k = 0; k + 1 < xs.size(); k += 2) {
         if (xs[k + 1] - xs[k] < 1e-6) continue;
         const double u1 = xs[k], u2 = xs[k + 1];
-        const PlanPt a{n0 + u1 * ca - c * sa, e0 + u1 * sa + c * ca}, b{n0 + u2 * ca - c * sa, e0 + u2 * sa + c * ca};
+        const double cl = c - (li % 2 == 0 ? 1.0 : -1.0) * off;       // os lotu: srodek pasa naziemnego lezy o off na prawo od kierunku lotu
+        const PlanPt a{n0 + u1 * ca - cl * sa, e0 + u1 * sa + cl * ca}, b{n0 + u2 * ca - cl * sa, e0 + u2 * sa + cl * ca};
         row.push_back({0, a, b, u2 - u1});
       }
       if (li % 2 == 1) { std::reverse(row.begin(), row.end()); for (Strip& s : row) std::swap(s.a, s.b); }   // naprzemienny kierunek
@@ -85,8 +91,8 @@ inline FlightPlan PlanFlight(const FlightParams& p, PlanPt home) {
     return out;
   };
   pl.strips = build(p.stripAzDeg, 0, pl.spacingM);
-  if (p.crossStrips > 0 && !pl.strips.empty()) {                    // szeregi kalibracyjne: prostopadle, na koncu planu
-    const std::vector<Strip> cross = build(p.stripAzDeg + 90.0, p.crossStrips, 0);
+  if ((p.crossFull || p.crossStrips > 0) && !pl.strips.empty()) {   // prostopadle, na koncu planu: pelny krzyz (ten sam odstep) albo kilka szeregow kalibracyjnych
+    const std::vector<Strip> cross = p.crossFull ? build(p.stripAzDeg + 90.0, 0, pl.spacingM) : build(p.stripAzDeg + 90.0, p.crossStrips, 0);
     pl.strips.insert(pl.strips.end(), cross.begin(), cross.end()); pl.crossCount = (int)cross.size();
   }
   for (size_t i = 0; i < pl.strips.size(); i++) pl.strips[i].id = (int)i;
