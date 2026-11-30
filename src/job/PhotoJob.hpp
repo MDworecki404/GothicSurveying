@@ -89,7 +89,7 @@ class PhotoJob : public AerialJob {
  protected:
   struct Photo { TrajSample truth, est; int strip; double t; };
   struct Ctl { std::string id; Vec3 truth, known; bool gcp; };            // punkt osnowy: prawdziwa pozycja (lokalna), wspolrzedne znane z osnowy (lokalne), rola
-  static bool LidarOnly(const std::string& id) { for (const char* k : {"preset", "calib", "adjust", "adjust_cancel", "products", "products_cancel", "sidelap"}) if (id == k) return true; return false; }
+  static bool LidarOnly(const std::string& id) { for (const char* k : {"preset", "calib", "adjust", "adjust_cancel", "products", "products_cancel", "sidelap", "oblique"}) if (id == k) return true; return false; }
 
   void ApplySensor() override {                                            // plan: kat widzenia = szerokosc pasa, zakladka poprzeczna, czestotliwosc zdjec = predkosc / baza
     geom_ = PhotoGeometry(kCameras[camIdx_], kImageRes[resIdx_], params_.aglM, fwd_, side_, params_.speedMps);

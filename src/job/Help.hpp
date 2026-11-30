@@ -53,6 +53,8 @@ inline std::vector<std::string> HelpLines(const std::string& context) {
   else if (context == "job:aerial") extra = {
     "Kolejnosc: obszar (min. 3 wierzcholki lub zaznaczenie na mapie), parametry, start lotu.",
     "Po locie: wyrownanie szeregow z kalibracja boresightu, potem produkty z chmury.",
+    "Skaner skosny (15-45 st.) widzi sciany do modeli 3D; z nalotem krzyzowym - 4 strony.",
+    "Skos oslabia kalibracje pitch i yaw; do kalibracji lec bez skosu z szeregami kalibr.",
   };
   else if (context == "job:photo") extra = {
     "Kolejnosc: obszar, kamera i zakladki, start lotu; wyrownanie wiazki liczy sie samo.",

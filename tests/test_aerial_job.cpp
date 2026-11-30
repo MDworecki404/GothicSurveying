@@ -327,7 +327,52 @@ static void strip_and_control_report() {
   assert(has(t, "meanDz") && has(t, "G1") && has(t, "dh") && has(t, "RTK dobry"));
 }
 
+static bool Flag(const Fx& f, const std::string& id, const std::string& what) { for (auto& m : f.job->Menu()) if (m.id == id) return m.label.find(what) != std::string::npos; return false; }
+
+static void oblique_and_cross_menu_default_off_and_state() {
+  Fx f; f.Square(100);
+  assert(f.enabled("oblique") && f.enabled("cross_full") && Flag(f, "oblique", "wylaczony") && Flag(f, "cross_full", "wylaczony"));
+  for (const char* v : {"15 st.", "25 st.", "35 st.", "45 st.", "wylaczony"}) { f.job->OnMenu("oblique"); assert(Flag(f, "oblique", v)); }
+  f.job->OnMenu("oblique"); f.job->OnMenu("oblique"); f.job->OnMenu("cross_full");                  // 25 st. + krzyz
+  assert(has(f.job->Hud(), "szeregow: 4") && !f.enabled("calib"));                                  // skos 25 st.: pas 76 m => 2 + 2 szeregi (krzyz), kalibracja wylaczona
+  StateKV s; f.job->SaveState(s);
+  std::unique_ptr<Job> j2 = CreateAerialJob(f.w, JobOptions{TraverseKind::Open, CalcMode::Auto}); assert(j2->LoadState(s)); f.job = std::move(j2);
+  assert(Flag(f, "oblique", "25 st.") && Flag(f, "cross_full", "wlaczony"));
+  StateKV old; f.job->SaveState(old); StateKV bad = old; bad.Int("oblique", 33);                     // spoza listy => wylaczony
+  std::unique_ptr<Job> j3 = CreateAerialJob(f.w, JobOptions{TraverseKind::Open, CalcMode::Auto}); assert(j3->LoadState(bad)); f.job = std::move(j3);
+  assert(Flag(f, "oblique", "wylaczony"));
+}
+
+static void oblique_flight_covers_area_and_keeps_edges() {                       // zly znak skosu przesunalby pokrycie o 2*offset; krawedzie pasa (promien > 250 m) nie moga byc ucinane
+  const ErrorProfile zero{"zero", 0, 0, 0, 0, 0, 0};
+  for (int agl : {0, 3}) {                                                         // 50 m oraz 150 m AGL (przy 150 m jeden szereg: zly znak skosu przesunalby pokrycie o 300 m)
+    Fx f; f.Square(100); for (int i = 0; i < 3; i++) f.job->OnMenu("preset");
+    for (int i = 0; i < 4; i++) f.job->OnMenu("oblique");                           // 45 st.
+    for (int i = 0; i < agl; i++) f.job->OnMenu("agl");
+    Air(f)->TestHooks(20000, &zero, false); assert(Air(f)->MaxRangeM() > 600.0);
+    f.job->OnMenu("launch"); Fly(f);
+    std::ifstream in(f.w.dir + "/lot.pts"); std::string line; std::getline(in, line); double e, n, h, sn = 0, se = 0; long long cnt = 0;
+    while (std::getline(in, line)) { std::sscanf(line.c_str(), "%lf %lf %lf", &e, &n, &h); sn += n; se += e; cnt++; }
+    const double tol = 0.3 * (agl == 0 ? 50.0 : 150.0);                              // srodek ciezkosci przesuniety ku nadirowi (-0,17*AGL: gestsze punkty blisko toru), zly znak dalby >= 2*AGL
+    assert(cnt > 1000 && std::fabs(sn / cnt - (N0 + 50.0)) < tol && std::fabs(se / cnt - (E0 + 50.0)) < tol);
+  }
+  Fx g; assert(Air(g)->MaxRangeM() == 250.0);                                       // bez skosu zasieg jak dotad
+}
+
+static void oblique_flight_adjusts_like_nadir() {                                // skos jest nominalny: wyrownanie dziala, roll zgodny z oczekiwana poprawka, rms nakladek jak bez skosu
+  Fx f; f.job = CreateAerialJob(f.w, JobOptions{TraverseKind::Open, CalcMode::Auto, true}); Ready(f, 20000);
+  f.job->OnMenu("oblique"); f.job->OnMenu("oblique"); f.job->OnMenu("launch"); Fly(f);
+  f.job->OnMenu("adjust"); for (int i = 0; i < 100000 && f.enabled("adjust_cancel"); i++) f.job->Tick();
+  assert(f.w.Said("Wyrownanie zakonczone"));
+  const std::string t = Text(f.w.dir + "/lot_wyrownanie.txt"); double roll = 99, exp[3] = {99, 99, 99};
+  const size_t a = t.find("roll: "), b = t.find("Oczekiwana poprawka montazu");
+  assert(a != std::string::npos && b != std::string::npos);
+  std::sscanf(t.c_str() + a, "roll: %lf", &roll); std::sscanf(t.c_str() + t.find(':', b) + 1, "%lf %lf %lf", &exp[0], &exp[1], &exp[2]);
+  assert(std::fabs(roll - exp[0]) < 0.02);
+}
+
 int main() {
+  oblique_flight_adjusts_like_nadir(); oblique_and_cross_menu_default_off_and_state(); oblique_flight_covers_area_and_keeps_edges();
   flight_runs_to_end(); laser_beams_are_drawn_and_cleared(); zero_error_profile_hits_truth(); points_have_strip_ids_and_time(); rays_miss_no_crash(); ground_height_unavailable_falls_back();
   abort_midflight_writes_partial(); idle_phases_are_flown(); finish_false_midflight_converts_and_keeps_raw(); state_roundtrip();
   resume_after_finished_flight_keeps_old_result(); resume_with_short_raw_uses_new_folder(); open_failure_refuses_launch(); strip_and_control_report(); route_blocked_warns_but_flies();

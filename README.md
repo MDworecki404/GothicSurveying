@@ -316,6 +316,11 @@ Przy opcji prawdziwego błędu opis podaje też ukryty błąd boresightu. Punkty
 **Zapis gry w trakcie lotu:** zapisuje plan i ustawienia; po wczytaniu lot wznawia się od początku bieżącego szeregu (wcześniejsze szeregi zostają, trajektoria dojazdu po wznowieniu nie jest zapisywana; gdy plik roboczy lotu już nie pasuje do zapisu albo lot został dokończony, pozostałe szeregi trafiają do nowego folderu i nie nadpisują wyniku).
 Dron i jego śmigła to modele `LVL_DRONE.3DS` i `LVL_PROP.3DS` z `assets/make_models.py`. Plan i trajektoria są niezależne od sensora (`SensorSpec`), żeby później posłużyć fotogrametrii lotniczej.
 
+### Skaner skośny i nalot krzyżowy (opcje, domyślnie wyłączone)
+
+„Skaner skośny” (15°, 25°, 35° albo 45°) pochyla linię skanowania w bok od kierunku lotu (na prawo): pas na ziemi jest szerszy i przesunięty, a skaner lepiej widzi ściany budynków i pnie, co jest potrzebne do modeli 3D. Plan przesuwa osie lotu tak, by pasy naziemne leżały równo; przy skosie zasięg promienia rośnie z 250 do 700 m, a kąt zwierciadła w danych (`theta`) zawiera skos, więc wyrównanie i georeferencja liczą się jak dotąd.
+„Nalot krzyżowy” dokłada drugi pełny komplet szeregów prostopadłych do głównych (z tym samym odstępem); lot trwa około dwa razy dłużej. Zastępuje szeregi kalibracyjne. Ze skosem i krzyżem ściany widać z czterech stron. Skos zmniejsza obserwowalność pitch i yaw przy kalibracji boresightu. W lotach fotogrametrycznych dostępny jest tylko nalot krzyżowy.
+
 ### Szeregi kalibracyjne, wyrównanie szeregów i kalibracja boresightu
 
 W menu planu „Szeregi kalibracyjne” dodaje 3 szeregi prostopadłe do głównych (w tym samym obszarze): na płaskim terenie pozwalają wyznaczyć też pitch i yaw boresightu.

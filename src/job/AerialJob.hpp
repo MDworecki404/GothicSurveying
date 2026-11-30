@@ -28,14 +28,18 @@ class AerialJob : public Job {
   JobKind Kind() const override { return JobKind::Aerial; }
   bool NeedsChoice(const std::string& menuId) const override { return menuId == "area_ctrl"; }
 
+  double MaxRangeM() const { return params_.obliqueDeg > 0 ? 700.0 : kMaxRangeM; }   // przy skosie promien na krawedzi pasa jest dluzszy (AGL 150 m, 75 st. od pionu: ok. 580 m)
+
   std::vector<MenuItem> Menu() const override {
-    char agl[96], spd[96], sid[96], az[96], fol[120], prof[120], pre[120], bat[120], calib[120];
+    char obq[120], crs[80], agl[96], spd[96], sid[96], az[96], fol[120], prof[120], pre[120], bat[120], calib[120];
     std::snprintf(agl, sizeof agl, "Wysokosc nad terenem (AGL): %.0f m (zmien)", params_.aglM);
     std::snprintf(spd, sizeof spd, "Predkosc: %.0f m/s (zmien)", params_.speedMps);
     std::snprintf(sid, sizeof sid, "Zakladka boczna: %.0f%% (zmien)", params_.sidelapPct);
     if (azMode_ == 0) std::snprintf(az, sizeof az, "Kierunek szeregow: wzdluz najdluzszego boku (zmien)"); else std::snprintf(az, sizeof az, "Kierunek szeregow: %.0f st. (zmien)", kAzChoices[azMode_]);
     std::snprintf(fol, sizeof fol, "%s", params_.followTerrain ? "Wysokosc: podaza za terenem (zmien)" : "Wysokosc: stala bezwzgledna (zmien)");
     std::snprintf(calib, sizeof calib, "%s", params_.crossStrips > 0 ? "Szeregi kalibracyjne: 3 poprzeczne (zmien)" : "Szeregi kalibracyjne: wylaczone (zmien)");
+    if (params_.obliqueDeg > 0) std::snprintf(obq, sizeof obq, "Skaner skosny: %.0f st. na prawo od kierunku lotu (zmien)", params_.obliqueDeg); else std::snprintf(obq, sizeof obq, "Skaner skosny: wylaczony (zmien)");
+    std::snprintf(crs, sizeof crs, "Nalot krzyzowy: %s (zmien)", params_.crossFull ? "wlaczony" : "wylaczony");
     std::snprintf(bat, sizeof bat, "Bateria: %.0f min lotu, zapas %.0f%% (zmien)", params_.batteryMin, params_.reservePct);
     std::snprintf(prof, sizeof prof, "Profil bledow GNSS/IMU: %s (zmien)", kAlsProfiles[profile_].name);
     std::snprintf(pre, sizeof pre, "Gestosc impulsow: %s (zmien)", kAlsPresets[preset_].name);
@@ -46,7 +50,9 @@ class AerialJob : public Job {
       {"area_clear", "Wyczysc obszar", "brak wierzcholkow", !flying_ && !area_.empty()},
       {"agl", agl, "30 / 50 / 80 / 100 / 150 m", !flying_}, {"speed", spd, "3 / 5 / 6 / 8 m/s", !flying_}, {"sidelap", sid, "20 / 30 / 40 %", !flying_},
       {"azimuth", az, "wzdluz boku albo 0 / 45 / 90 / 135 st.", !flying_}, {"follow", fol, "AGL liczone od terenu albo stala wysokosc", !flying_},
-      {"calib", calib, "dodatkowe szeregi prostopadle: pozwalaja wyznaczyc pitch i yaw boresightu takze na plaskim terenie", !flying_},
+      {"calib", calib, "dodatkowe szeregi prostopadle: pozwalaja wyznaczyc pitch i yaw boresightu takze na plaskim terenie", !flying_ && !params_.crossFull},
+      {"oblique", obq, "wyl. / 15 / 25 / 35 / 45 st.: skaner patrzy w bok, dokladniej widac sciany (modele 3D); pas jest szerszy", !flying_},
+      {"cross_full", crs, "drugi komplet szeregow prostopadlych do glownych (zastepuje szeregi kalibracyjne); dwa razy dluzszy lot", !flying_},
       {"battery", bat, "po wyczerpaniu dron wraca do bazy, wymienia baterie i leci dalej", !flying_},
       {"profile", prof, "RTK dobry / PPK / slaby", !flying_}, {"preset", pre, "wiecej impulsow = gestsza chmura, dluzej w grze", !flying_},
       {"plan_csv", "Zapisz plan nalotu (CSV)", "najpierw zdefiniuj obszar", plan_.ok && !flying_},
@@ -90,6 +96,8 @@ class AerialJob : public Job {
     } else if (base == "speed") { Cycle(params_.speedMps, kSpeed, 4);
     } else if (base == "sidelap") { Cycle(params_.sidelapPct, kSidelap, 3);
     } else if (base == "azimuth") { azMode_ = (azMode_ + 1) % 5; Replan();
+    } else if (base == "oblique") { Cycle(params_.obliqueDeg, kOblique, 5);
+    } else if (base == "cross_full") { params_.crossFull = !params_.crossFull; Replan();
     } else if (base == "calib") { params_.crossStrips = params_.crossStrips > 0 ? 0 : 3; Replan();
     } else if (base == "battery") { Cycle(params_.batteryMin, kBattery, 5);
     } else if (base == "follow") { params_.followTerrain = !params_.followTerrain;
@@ -143,7 +151,7 @@ class AerialJob : public Job {
     raw_.Flush(); traj_.flush();
     s.Bool("aerial", true); s.Int("area.n", (long long)area_.size());
     for (size_t i = 0; i < area_.size(); i++) { s.Num("area." + std::to_string(i) + ".n", area_[i].n); s.Num("area." + std::to_string(i) + ".e", area_[i].e); }
-    s.Num("battery", params_.batteryMin); s.Int("calib", params_.crossStrips); s.Num("agl", params_.aglM); s.Num("speed", params_.speedMps); s.Num("sidelap", params_.sidelapPct); s.Bool("follow", params_.followTerrain);
+    s.Num("battery", params_.batteryMin); s.Int("calib", params_.crossStrips); s.Int("oblique", (long long)params_.obliqueDeg); s.Bool("crossFull", params_.crossFull); s.Num("agl", params_.aglM); s.Num("speed", params_.speedMps); s.Num("sidelap", params_.sidelapPct); s.Bool("follow", params_.followTerrain);
     s.Int("azMode", azMode_); s.Int("profile", profile_); s.Int("preset", preset_); s.Int("seed", (long long)seed_); s.Int("flights", flights_); s.Int("lastCount", lastCount_); s.Str("outDir", outDir_);
     s.Bool("flying", flying_); s.Int("resumeStrip", CurStrip()); s.Int("stripStartCount", stripStartCount_); s.Int("stripStartTrajBytes", stripStartTrajBytes_);
     s.Num("stripStartSimT", stripStartSimT_); s.Num("home.n", home_.n); s.Num("home.e", home_.e); s.Num("home.h", homeGroundH_); s.Bool("homeSet", home_set_);
@@ -153,7 +161,8 @@ class AerialJob : public Job {
     if (flying_) { raw_.Close(); traj_.close(); w_.RemoveDrone(); flying_ = false; }
     area_.clear(); const int n = s.GetInt("area.n");
     for (int i = 0; i < n; i++) area_.push_back({s.GetNum("area." + std::to_string(i) + ".n"), s.GetNum("area." + std::to_string(i) + ".e")});
-    params_.batteryMin = s.GetNum("battery", 25); params_.crossStrips = s.GetInt("calib"); params_.aglM = s.GetNum("agl", 50); params_.speedMps = s.GetNum("speed", 5); params_.sidelapPct = s.GetNum("sidelap", 30); params_.followTerrain = s.GetBool("follow", true);
+    params_.batteryMin = s.GetNum("battery", 25); params_.crossStrips = s.GetInt("calib"); params_.crossFull = s.GetBool("crossFull", false);
+    params_.obliqueDeg = 0; for (double v : kOblique) if (s.GetInt("oblique") == (int)v) params_.obliqueDeg = v;   // spoza listy => wylaczony params_.aglM = s.GetNum("agl", 50); params_.speedMps = s.GetNum("speed", 5); params_.sidelapPct = s.GetNum("sidelap", 30); params_.followTerrain = s.GetBool("follow", true);
     azMode_ = s.GetInt("azMode") % 5; profile_ = s.GetInt("profile") % 3; preset_ = s.GetInt("preset") % 4; seed_ = (uint32_t)s.GetNum("seed", seed_);
     params_.sensor.pulseHz = kAlsPresets[preset_].pulseHz; params_.sensor.lineHz = kAlsPresets[preset_].lineHz;
     flights_ = s.GetInt("flights"); lastCount_ = (long long)s.GetNum("lastCount"); outDir_ = s.GetStr("outDir");
@@ -215,7 +224,7 @@ class AerialJob : public Job {
   virtual bool ShotBusy() const { return false; }                      // trwa przetwarzanie jednego "strzalu" (zdjecie): czas lotu stoi
   virtual void StepShot(std::chrono::steady_clock::time_point t0) { (void)t0; }
   static constexpr int kMaxVertices = 12;
-  static constexpr double kAgl[5] = {30, 50, 80, 100, 150}, kSpeed[4] = {3, 5, 6, 8}, kSidelap[3] = {20, 30, 40}, kBattery[5] = {5, 10, 15, 25, 40}, kAzChoices[5] = {0, 0, 45, 90, 135};   // [0] = automatycznie
+  static constexpr double kAgl[5] = {30, 50, 80, 100, 150}, kSpeed[4] = {3, 5, 6, 8}, kSidelap[3] = {20, 30, 40}, kBattery[5] = {5, 10, 15, 25, 40}, kAzChoices[5] = {0, 0, 45, 90, 135}, kOblique[5] = {0, 15, 25, 35, 45};   // [0] = automatycznie
 
   void Cycle(double& v, const double* tab, int n) {
     int i = 0; for (int k = 0; k < n; k++) if (std::fabs(tab[k] - v) < 1e-9) i = k;
@@ -312,11 +321,11 @@ class AerialJob : public Job {
   }
   virtual void EmitPulse() {
     const double f = (tSim_ - t0_) / kSampleDt; const TrajSample truth = Lerp(s0_, s1_, f), est = Lerp(e0_, e1_, f);
-    const double theta = MirrorThetaDeg(tSim_, params_.sensor); const AlsRay r = TrueRay(truth, boreTrue_, lever_, theta);
+    const double theta = MirrorThetaDeg(tSim_, params_.sensor) + params_.obliqueDeg; const AlsRay r = TrueRay(truth, boreTrue_, lever_, theta);   // skos = stala dodana do kata zwierciadla (obrot wiazki wokol osi wzdluz toru)
     const double pi = 3.14159265358979323846; double az = std::atan2(r.dir.x, r.dir.y) * 180.0 / pi; if (az < 0) az += 360.0;
     const double el = std::asin((std::max)(-1.0, (std::min)(1.0, r.dir.z))) * 180.0 / pi;
     double dist = 0, cosInc = 1; bool vob = false; unsigned rgb = 0x808080;
-    if (!w_.AerialRay(GridPos{r.origin.y, r.origin.x, r.origin.z}, az, el, kMaxRangeM, dist, cosInc, vob, &rgb) || dist < 1.0 || dist > kMaxRangeM) return;
+    if (!w_.AerialRay(GridPos{r.origin.y, r.origin.x, r.origin.z}, az, el, MaxRangeM(), dist, cosInc, vob, &rgb) || dist < 1.0 || dist > MaxRangeM()) return;
     const double range = dist + (rangeNoise_ ? rangeRng_.Normal() * ScanNoiseSigmaM(dist) : 0.0);
     const Vec3 p = GeorefPoint(est, boreNom_, lever_, theta, range);
     AlsPoint o{(float)(p.x - originE_), (float)(p.y - originN_), (float)(p.z - originH_), kGpsT0 + clockOffset_ + tSim_, (std::uint16_t)s0_.strip, ScanIntensity(dist, cosInc, vob),
@@ -359,7 +368,9 @@ class AerialJob : public Job {
     std::snprintf(b, sizeof b, "AGL: %.0f m, predkosc: %.0f m/s, zakladka: %.0f%%, kierunek szeregow: %.1f st., wysokosc: %s\n", params_.aglM, params_.speedMps, params_.sidelapPct, params_.stripAzDeg, params_.followTerrain ? "podaza za terenem" : "stala bezwzgledna");
     f << b;
     std::snprintf(b, sizeof b, "Szeregow: %d, pas: %.1f m, odstep: %.1f m, czas lotu (plan): %.1f min, ok. %.1f pkt/m2\n", (int)plan_.strips.size(), plan_.swathM, plan_.spacingM, plan_.flightTimeS / 60.0, plan_.estDensityPtsM2); f << b;
-    std::snprintf(b, sizeof b, "Lever arm (antena -> skaner): %.2f %.2f %.2f m; zasieg promienia: %.0f m\n", lever_.x, lever_.y, lever_.z, kMaxRangeM); f << b;
+    std::snprintf(b, sizeof b, "Lever arm (antena -> skaner): %.2f %.2f %.2f m; zasieg promienia: %.0f m\n", lever_.x, lever_.y, lever_.z, MaxRangeM()); f << b;
+    if (params_.obliqueDeg > 0) { std::snprintf(b, sizeof b, "Skaner skosny: %.0f st. na prawo od kierunku lotu\n", params_.obliqueDeg); f << b; }
+    if (params_.crossFull) f << "Nalot krzyzowy: tak (szeregi glowne i prostopadle)\n";
     std::snprintf(b, sizeof b, "Punktow: %lld\n", st.count); f << b;
     if (st.ok) { std::snprintf(b, sizeof b, "Zakres: E %.3f..%.3f, N %.3f..%.3f, H %.3f..%.3f\n", st.minE, st.maxE, st.minN, st.maxN, st.minH, st.maxH); f << b; }
     if (opt_.showTrueError && noise_) { double r, p, y; noise_->BoresightDeg(r, p, y); std::snprintf(b, sizeof b, "Prawdziwy blad boresightu (roll, pitch, yaw): %+.3f %+.3f %+.3f st.\n", r, p, y); f << b; }
