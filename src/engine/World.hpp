@@ -598,7 +598,7 @@ namespace GOTHIC_NAMESPACE {
     zVEC3 InstrumentGround() const { return instrGround_; }
     std::vector<zVEC3> PrismTops() const {             // srodki lusterek (nawiazania i tyczka z lustrem) - cele szybkiego najechania w lunecie
       std::vector<zVEC3> v; const zVEC3 up( 0, (float)( prismH_ * 100.0 ), 0 );
-      for ( const Back& b : back_ ) if ( b.up ) v.push_back( b.pos + up );
+      for ( const Back& b : back_ ) if ( b.up && b.prism ) v.push_back( b.pos + up );   // tylko widoczne lustro (stare nawiazania zostawiaja sam znak)
       if ( hasPole_ && poleIsPrism_ ) v.push_back( poleGround_ + up );
       return v;
     }
