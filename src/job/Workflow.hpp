@@ -35,7 +35,7 @@ inline const std::vector<Slot>& Table() {
     {"fwd", Section::Params}, {"side", Section::Params}, {"rodlen", Section::Params}, {"lvl", Section::Params},
     {"rod_back", Section::Measure}, {"rod_fore_turn", Section::Measure}, {"rod_fore_end", Section::Measure}, {"move_next", Section::Measure},
     {"obsadzka", Section::Measure}, {"redo", Section::Measure}, {"redo_readings", Section::Measure}, {"undo_reading", Section::Measure},{"meas", Section::Measure}, {"view", Section::Measure},
-    {"stake", Section::Measure}, {"unstake", Section::Measure}, {"start", Section::Measure}, {"store", Section::Measure}, {"control", Section::Measure},
+    {"stake", Section::Measure}, {"unstake", Section::Measure}, {"start", Section::Measure}, {"chk", Section::Measure}, {"chkend", Section::Measure}, {"store", Section::Measure}, {"control", Section::Measure},
     {"discard", Section::Measure}, {"scan", Section::Measure}, {"launch", Section::Measure}, {"cancel", Section::Measure}, {"scope", Section::Measure},
     {"level", Section::Measure}, {"camera", Section::Measure}, {"prefix", Section::Measure}, {"intersect", Section::Measure}, {"confirm", Section::Measure}, {"design", Section::Prep},
     {"adjust", Section::Results}, {"adjust_cancel", Section::Results}, {"products", Section::Results}, {"products_cancel", Section::Results}, {"calc", Section::Results}, {"savectl", Section::Results},

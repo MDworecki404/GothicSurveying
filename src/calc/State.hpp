@@ -82,6 +82,14 @@ inline GnssPoint GetGnssPoint(const StateKV& s, const std::string& p) {
   return g;
 }
 
+inline void PutGnssCheck(StateKV& s, const std::string& p, const GnssCheck& c) {
+  s.Str(p + ".id", c.pointId); s.Str(p + ".t", c.timeText); s.Num(p + ".dn", c.dNmm); s.Num(p + ".de", c.dEmm); s.Num(p + ".dh", c.dHmm); s.Bool(p + ".ok", c.ok);
+}
+inline GnssCheck GetGnssCheck(const StateKV& s, const std::string& p) {
+  GnssCheck c; c.pointId = s.GetStr(p + ".id"); c.timeText = s.GetStr(p + ".t"); c.dNmm = s.GetNum(p + ".dn"); c.dEmm = s.GetNum(p + ".de"); c.dHmm = s.GetNum(p + ".dh"); c.ok = s.GetBool(p + ".ok");
+  return c;
+}
+
 inline void PutTachyPoint(StateKV& s, const std::string& p, const TachyPoint& t) {
   s.Str(p + ".name", t.name); s.Str(p + ".t", t.timeText); s.Num(p + ".hz", t.hzGon); s.Num(p + ".v", t.vGon); s.Num(p + ".sl", t.slopeM); s.Num(p + ".hd", t.hDistM); s.Num(p + ".dhm", t.dHM);
   s.Num(p + ".n", t.n); s.Num(p + ".e", t.e); s.Num(p + ".h", t.h); s.Num(p + ".pr", t.prismM); s.Str(p + ".note", t.note); s.Int(p + ".st", t.stationNo);

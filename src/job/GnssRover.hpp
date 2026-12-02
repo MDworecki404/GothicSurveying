@@ -25,7 +25,9 @@ class GnssRover : public Job {
       {"corr", ownBase_ ? "Poprawki RTK: wlasna baza (zmien)" : "Poprawki RTK: siec (zmien)", "nie w trakcie pomiaru punktu; wlasna baza = stawiasz stacje bazowa", !measuring_},
       {"base", baseUp_ ? "Przestaw baze (stacja bazowa)" : "Postaw baze (stacja bazowa)", "tylko przy poprawkach z wlasnej bazy; na punkcie osnowy (2 m) baza zna wspolrzedne", ownBase_ && !measuring_},
       {"start", "Rozpocznij pomiar punktu", "najpierw postaw tyczke", poleUp_ && !measuring_},
-      {"store", "Zapisz punkt", static_ ? "fix i co najmniej 30 min sesji" : "fix i 10 epok (bez fixu: 5 epok z rozwiazaniem)", CanStore()},
+      {"chk", "Pomiar kontrolny na punkcie osnowy", "tyczka na znaku osnowy (do 2 m), nie w trakcie pomiaru ani wytyczania; wymagany przed pomiarem RTK", poleUp_ && !measuring_ && !w_.ControlNearHero(2.0).empty()},
+      {"chkend", "Zakoncz pomiar kontrolny", "fix i co najmniej 10 epok", checking_ && CanStore()},
+      {"store", "Zapisz punkt", static_ ? "fix i co najmniej 30 min sesji" : "fix i 10 epok (bez fixu: 5 epok z rozwiazaniem)", CanStore() && !checking_},
       {"control", "Zaloz punkt osnowy", "fix i co najmniej 30 min sesji", CanControl()},
       {"design", design_.empty() ? "Wygeneruj punkty projektowe (budynek 10 x 6 m)" : "Wygeneruj nowe punkty projektowe (budynek 10 x 6 m)", "nie w trakcie pomiaru ani wytyczania; prostokat kilka metrow od ciebie, wspolrzedne na liscie wyboru", !measuring_},
       {"stake", stakeOn_ ? "Wytyczanie: punkt " + design_[target_].id + " (zmien)" : "Wytycz punkt projektowy", "najpierw tyczka z odbiornikiem i punkty projektowe; odbiornik pokazuje, w ktora strone przestawic tyczke", poleUp_ && !PendingIdx().empty() && (!measuring_ || stakeOn_)},
@@ -35,7 +37,7 @@ class GnssRover : public Job {
       {"finish", "Zakoncz robote", "najpierw zapisz co najmniej jeden punkt", CanFinish()},
     };
     if (!static_) items.erase(std::remove_if(items.begin(), items.end(), [](const MenuItem& m) { return m.id == "control"; }), items.end());   // osnowa tylko ze statyki (nie z RTK)
-    else items.erase(std::remove_if(items.begin(), items.end(), [](const MenuItem& m) { return m.id == "design" || m.id == "stake" || m.id == "confirm" || m.id == "unstake"; }), items.end());   // wytyczanie tylko w RTK
+    else items.erase(std::remove_if(items.begin(), items.end(), [](const MenuItem& m) { return m.id == "design" || m.id == "stake" || m.id == "confirm" || m.id == "unstake" || m.id == "chk" || m.id == "chkend"; }), items.end());   // wytyczanie i kontrola tylko w RTK
     return items;
   }
 
@@ -88,6 +90,18 @@ class GnssRover : public Job {
       BeginSession(false);
     } else if (id == "store") {
       Store();
+    } else if (id == "chk") {
+      const std::vector<ControlPoint> marks = w_.ControlNearHero(2.0);
+      if (marks.empty()) { w_.Say("Stan na znaku osnowy (do 2 m), zeby zrobic pomiar kontrolny"); return; }
+      checkRef_ = marks[0]; BeginSession(false); checking_ = true;
+    } else if (id == "chkend") {
+      const GnssFix& f = session_->Fix();
+      GnssCheck c; c.pointId = checkRef_.id; c.timeText = w_.TimeText();
+      c.dNmm = (f.n - checkRef_.n) * 1000.0; c.dEmm = (f.e - checkRef_.e) * 1000.0; c.dHmm = (f.h - checkRef_.h) * 1000.0;
+      c.ok = GnssCheckOk(c.dNmm, c.dEmm, c.dHmm);
+      checks_.push_back(c); EndPoint();
+      char b[160]; std::snprintf(b, sizeof b, "Kontrola %s: dN %+.0f dE %+.0f dH %+.0f mm - %s", c.pointId.c_str(), c.dNmm, c.dEmm, c.dHmm, c.ok ? "w limicie (120/90 mm)" : "PRZEKROCZONA (limit 120/90 mm), sprawdz odbiornik");
+      w_.Say(b);
     } else if (id == "control") {
       const GnssFix& f = session_->Fix();
       ControlPoint cp; cp.n = f.n; cp.e = f.e; cp.h = f.h; cp.solution = GnssSolName(f.type); cp.pdop = f.pdop; cp.epochs = f.epochs; cp.timeText = w_.TimeText();
@@ -128,6 +142,7 @@ class GnssRover : public Job {
     if (!measuring_) {                                             // RTK: odbiornik pracuje, pomiar punktu jeszcze nie ruszyl
       std::snprintf(b, sizeof b, "Rozwiazanie: %s  Satelity: %d/%d  PDOP: %.1f", GnssSolName(f.type), f.used, f.visible, f.pdop); out.push_back(b);
       if (f.type != SolType::Fix) out.push_back("Brak fixu: " + GnssFixHint(f));
+      out.push_back(CheckLine());
       out.push_back(std::string("Tyczka stoi. ") + LV_KEYNAME_MENU + " - Rozpocznij pomiar punktu");
       return out;
     }
@@ -138,6 +153,7 @@ class GnssRover : public Job {
       out.push_back(CanConfirm() ? std::string("Punkt wytyczony - ") + LV_KEYNAME_MENU + ": Zatwierdz wytyczony punkt" : f.type != SolType::Fix ? "Czekaj na fix RTK" + (hint.empty() ? std::string() : ": " + hint) : std::string("Przestaw tyczke (menu: Postaw / Precyzyjne ustawienie)"));
       return out;
     }
+    if (checking_) out.push_back("Pomiar kontrolny na " + checkRef_.id);
     out.push_back(std::string("Rozwiazanie: ") + GnssSolName(f.type) + (sessionStatic_ ? "  (statyka)" : "") + (sessionBase_ ? (baseUp_ ? "  [wlasna baza]" : "  [brak bazy]") : ""));
     std::snprintf(b, sizeof b, "Satelity: %d/%d  PDOP: %.1f", f.used, f.visible, f.pdop); out.push_back(b);
     if (sessionStatic_) std::snprintf(b, sizeof b, "Sesja: %d min (min. %d)  RMS H/V: %.3f/%.3f m", f.epochs, kStaticEpochs, f.hRmsMm / 1000.0, f.vRmsMm / 1000.0);
@@ -153,7 +169,7 @@ class GnssRover : public Job {
   std::string Hud() const override {
     if (!poleUp_) return std::string(static_ ? "Postaw odbiornik na statywie (" : "Postaw tyczke z odbiornikiem (") + LV_KEYNAME_MENU + " - menu)";
     if (stakeOn_) return "Wytyczanie " + design_[target_].id + ": ustaw tyczke wg wskazan odbiornika (" + std::string(LV_KEYNAME_MENU) + " - menu)";
-    if (measuring_) return CanStore() ? std::string("Mozna zapisac punkt (") + LV_KEYNAME_MENU + " - menu)" : std::string("Pomiar punktu trwa - czekaj na rozwiazanie");
+    if (measuring_) return CanStore() ? std::string(checking_ ? "Mozna zakonczyc pomiar kontrolny (" : "Mozna zapisac punkt (") + LV_KEYNAME_MENU + " - menu)" : std::string("Pomiar punktu trwa - czekaj na rozwiazanie");
     return points_.empty() ? std::string("Rozpocznij pomiar punktu (") + LV_KEYNAME_MENU + " - menu)"
                            : std::string("Punkt zapisany. Nastepny punkt lub zakoncz robote (") + LV_KEYNAME_MENU + " - menu)";
   }
@@ -163,11 +179,11 @@ class GnssRover : public Job {
     if (!poleUp_) return "pole";
     if (stakeOn_) return CanConfirm() ? "confirm" : "";
     if (!measuring_) return "start";
-    return CanStore() ? "store" : "";                  // w trakcie sesji czekamy na wystarczajaco epok
+    return CanStore() ? (checking_ ? "chkend" : "store") : "";                  // w trakcie sesji czekamy na wystarczajaco epok
   }
 
   GnssReport FinishGnss(bool complete) override {
-    GnssReport r; r.complete = complete; r.showTrueError = opt_.showTrueError; r.points = points_;
+    GnssReport r; r.complete = complete; r.showTrueError = opt_.showTrueError; r.points = points_; r.rtk = !static_; r.checks = checks_;
     return r;
   }
 
@@ -185,7 +201,7 @@ class GnssRover : public Job {
     for (size_t i = 0; i < design_.size(); i++) { const std::string k = "design." + std::to_string(i); s.Str(k + ".id", design_[i].id); s.Num(k + ".n", design_[i].n); s.Num(k + ".e", design_[i].e); s.Bool(k + ".done", design_[i].done); }
     s.Num("base.n", baseTruth_.n); s.Num("base.e", baseTruth_.e); s.Num("base.h", baseTruth_.h);
     s.Num("off0", baseOff_[0]); s.Num("off1", baseOff_[1]); s.Num("off2", baseOff_[2]); s.Str("baseNote", baseNote_);
-    PutVec(s, "points", points_, PutGnssPoint);
+    PutVec(s, "points", points_, PutGnssPoint); PutVec(s, "checks", checks_, PutGnssCheck);
   }
   bool LoadState(const StateKV& s) override {
     poleUp_ = s.GetBool("poleUp"); ownBase_ = s.GetBool("ownBase"); baseUp_ = s.GetBool("baseUp"); antIdx_ = s.GetInt("ant") % kAntennaCount; prefix_ = s.GetStr("prefix");
@@ -195,8 +211,8 @@ class GnssRover : public Job {
     target_ = design_.empty() ? 0 : s.GetInt("target") % (int)design_.size(); stakeOn_ = false;
     baseTruth_ = GridPos{s.GetNum("base.n"), s.GetNum("base.e"), s.GetNum("base.h")};
     baseOff_[0] = s.GetNum("off0"); baseOff_[1] = s.GetNum("off1"); baseOff_[2] = s.GetNum("off2"); baseNote_ = s.GetStr("baseNote");
-    points_ = GetVec<GnssPoint>(s, "points", GetGnssPoint);
-    measuring_ = false; session_.reset();
+    points_ = GetVec<GnssPoint>(s, "points", GetGnssPoint); checks_ = GetVec<GnssCheck>(s, "checks", GetGnssCheck);
+    measuring_ = false; checking_ = false; session_.reset();
     return true;
   }
 
@@ -221,7 +237,7 @@ class GnssRover : public Job {
     session_->SetKinematic(kinematic); stakeTruth_ = truth_;
     sessionBase_ = ownBase_; sessionStatic_ = static_; measuring_ = true;
   }
-  void EndPoint() { measuring_ = false; if (static_) session_.reset(); else if (session_) session_->SetKinematic(false); }
+  void EndPoint() { measuring_ = false; checking_ = false; if (static_) session_.reset(); else if (session_) session_->SetKinematic(false); }
   void ApplyConfig(const GridPos& pole) {                          // antena i poprawki moga sie zmienic miedzy punktami
     session_->SetAntenna(kAntenna[antIdx_]);
     session_->SetBase(!ownBase_ || baseUp_, ownBase_ && baseUp_ ? std::hypot(pole.n - baseTruth_.n, pole.e - baseTruth_.e) : 0.0,
@@ -276,6 +292,12 @@ class GnssRover : public Job {
 
   static constexpr double kStakeTolM = 0.03;
 
+  std::string CheckLine() const {
+    if (checks_.empty()) return "Brak pomiaru kontrolnego (wymagany przed RTK): menu - Pomiar kontrolny na punkcie osnowy";
+    const GnssCheck& c = checks_.back(); char b[100]; std::snprintf(b, sizeof b, "Kontrola %s: dN %+.0f dE %+.0f dH %+.0f mm - %s", c.pointId.c_str(), c.dNmm, c.dEmm, c.dHmm, c.ok ? "OK" : "PRZEKROCZONA");
+    return b;
+  }
+
   bool CanControl() const {                                          // osnowa tylko ze statyki: fix i co najmniej 30 min
     return static_ && measuring_ && session_ && session_->Fix().type == SolType::Fix && session_->Fix().epochs >= kStaticEpochs;
   }
@@ -297,6 +319,16 @@ class GnssRover : public Job {
     p.note = !forcedNote.empty() ? forcedNote : f.type == SolType::Fix ? "" : "zapis bez fixu";
     auto add = [&](const std::string& t) { p.note += (p.note.empty() ? "" : "; ") + t; };
     if (sessionStatic_) add("statyka " + std::to_string(f.epochs) + " min");
+    if (!sessionStatic_) {                                                  // RTK: kontrola przed pomiarem i powtorny pomiar tego samego punktu (rozporzadzenie 2020, § 9, § 12, § 14)
+      if (checks_.empty()) add("bez pomiaru kontrolnego"); else if (!checks_.back().ok) add("ostatnia kontrola przekroczona");
+      for (const GnssPoint& q : points_) {
+        const double dn = (p.n - q.n) * 1000.0, de = (p.e - q.e) * 1000.0, dh = (p.h - q.h) * 1000.0;
+        if (std::hypot(dn, de) > 500.0) continue;                           // inny punkt
+        const bool okRep = std::fabs(dn) <= kGnssRepeatMm && std::fabs(de) <= kGnssRepeatMm && std::fabs(dh) <= kGnssRepeatMm;
+        char t[140]; std::snprintf(t, sizeof t, "powtorzenie %s: dN %+.0f dE %+.0f dH %+.0f mm (limit 50 mm: %s)", q.name.c_str(), dn, de, dh, okRep ? "OK" : "PRZEKROCZONY");
+        add(t); break;
+      }
+    }
     if (sessionBase_) add(baseUp_ ? baseNote_ + ", linia bazowa " + std::to_string((int)std::hypot(truth_.n - baseTruth_.n, truth_.e - baseTruth_.e)) + " m" : "bez bazy: wynik autonomiczny");
     if (opt_.showTrueError) {
       p.hasTrue = true; p.dNmm = (p.n - truth_.n) * 1000.0; p.dEmm = (p.e - truth_.e) * 1000.0; p.dHmm = (f.h - truth_.h) * 1000.0;
@@ -313,6 +345,7 @@ class GnssRover : public Job {
   std::string prefix_ = "P"; int antIdx_ = 0; double lastEpoch_ = 0, virtT_ = 0; GridPos truth_{0, 0, 0};
   std::unique_ptr<GnssSession> session_;
   std::vector<GnssPoint> points_;
+  std::vector<GnssCheck> checks_; bool checking_ = false; ControlPoint checkRef_;   // pomiar kontrolny na znaku osnowy: wyniki, trwa, punkt odniesienia
 };
 
 inline std::unique_ptr<Job> CreateGnssRover(IWorld& w, const JobOptions& o) { return std::make_unique<GnssRover>(w, o); }

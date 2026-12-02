@@ -143,6 +143,8 @@ Każdy zapisany punkt trafia od razu do `GothicSurveying/odczyty_biezace.csv` (p
 Wyniki w folderze roboty: `pomiar_gnss.csv`, `pomiar_gnss.docx` (przerwana robota: `pomiar_gnss_przerwany.csv`); przy opcji prawdziwego błędu
 dodatkowe kolumny `blad_N_m`, `blad_E_m`, `blad_H_m`, `blad_2D_m` względem punktu w grze.
 
+**Pomiar kontrolny i powtórzenie punktu.** Rozporządzenie z 2020 r. (§ 9) wymaga, by przed pomiarem RTK zmierzyć punkt o znanych współrzędnych. W robocie „Pomiar GNSS (RTK)” służy do tego pozycja **Pomiar kontrolny na punkcie osnowy** (tyczka na znaku osnowy, do 2 m; wymaga fixu i 10 epok), a po jej zakończeniu („Zakończ pomiar kontrolny”) gra pokazuje różnice dN, dE, dH względem znanych współrzędnych znaku i porównuje je z limitami **12 cm w planie i 9 cm w wysokości**. Wynik trafia do CSV (linie `# Pomiar kontrolny…`), DOCX i podsumowania. To ostrzeżenie, a nie blokada: punkty zapisane bez kontroli albo po przekroczonej kontroli mają w uwagach „bez pomiaru kontrolnego” / „ostatnia kontrola przekroczona”. Punkt zmierzony drugi raz (w promieniu 0,5 m od poprzedniego) dostaje w uwagach różnice dN, dE, dH względem pierwszego pomiaru i ocenę względem limitu **5 cm** (§ 12 ust. 1 pkt 2 i § 14 ust. 3: dwa niezależne pomiary punktu osnowy pomiarowej z RTK). Gra zakłada osnowę tylko ze statyki, więc ta ocena jest informacją kontrolną, a nie warunkiem założenia punktu.
+
 ### Własna baza i statyka
 
 „Poprawki RTK: sieć / własna baza”: przy własnej bazie **Postaw bazę (stacja bazowa)** (menu robót GNSS). Bez bazy odbiornik daje tylko wynik autonomiczny (metry). Baza na znaku osnowy (≤ 2 m)

@@ -37,6 +37,8 @@ inline std::vector<std::string> HelpLines(const std::string& context) {
   else if (context == "job:gnss") extra = {
     "Postaw tyczke, rozpocznij pomiar punktu, poczekaj na fix i zapisz punkt.",
     "RTK sluzy do zdjecia sytuacyjnego; punkty osnowy zakladasz w robocie Statyka GNSS.",
+    "Przed RTK: pomiar kontrolny na znaku osnowy (do 2 m); limit 12 cm w planie, 9 cm w H.",
+    "Punkt zmierzony drugi raz dostaje w uwagach roznice wzgledem pierwszego; limit 5 cm.",
     "Wytyczanie: punkty projektowe, wskazania odbiornika, zatwierdz przy fixie i <= 3 cm.",
     "Statyka (osobna robota): poprawki z sieci albo wlasna baza; min. 30 min sesji.",
   };

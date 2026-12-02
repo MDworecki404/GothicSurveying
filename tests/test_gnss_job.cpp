@@ -25,7 +25,8 @@ struct FakeGnss : IWorld {
   bool PlaceGnssTripod() override { tripods++; return ground; }
   GridPos baseAt{5500100.0, 6500150.0, 12.0}; bool controlNear = false;
   bool PlaceBase(GridPos& g) override { g = baseAt; return ground; }
-  std::vector<ControlPoint> ControlNearHero(double) const override { return controlNear ? std::vector<ControlPoint>{ControlPoint{}} : std::vector<ControlPoint>{}; }
+  ControlPoint ctl;                                                              // znak osnowy pod tyczka (znane wspolrzedne)
+  std::vector<ControlPoint> ControlNearHero(double) const override { return controlNear ? std::vector<ControlPoint>{ctl} : std::vector<ControlPoint>{}; }
   SkyMask SkyHorizon() const override { return mask; }
   GridPos pole{5500100.0, 6500200.0, 12.5};
   GridPos PoleGroundGrid() const override { return pole; }
@@ -134,7 +135,7 @@ static void open_sky_fix_then_store() {
   assert(has(f.status(), "fix RTK") && has(f.status(), "Niebo zasloniete: 0%") && f.enabled("store"));
   f.menu("store");
   GnssReport r = f.job->FinishGnss(true);
-  assert(r.points.size() == 1 && r.points[0].name == "P1" && r.points[0].solution == "fix RTK" && r.points[0].note.empty());
+  assert(r.points.size() == 1 && r.points[0].name == "P1" && r.points[0].solution == "fix RTK" && r.points[0].note == "bez pomiaru kontrolnego");
   assert(r.points[0].timeText == "09:15:03" && r.complete && !r.points[0].hasTrue);
   assert(f.enabled("finish") && f.job->CanFinish());
 }
@@ -144,7 +145,7 @@ static void store_without_fix_is_flagged() {
   assert(has(f.status(), "przeszkoda blisko"));                          // powod braku fixu widoczny w panelu
   assert(f.enabled("store")); f.menu("store");
   GnssReport r = f.job->FinishGnss(true);
-  assert(r.points.size() == 1 && r.points[0].note == "zapis bez fixu" && r.points[0].solution == "float RTK");
+  assert(r.points.size() == 1 && has(r.points[0].note, "zapis bez fixu") && r.points[0].solution == "float RTK");
 }
 
 static void blocked_sky_never_enables_store() {
@@ -287,6 +288,30 @@ static void state_roundtrip_gnss() {
   assert(g.label("corr") == f.label("corr") && g.label("antenna") == f.label("antenna") && g.enabled("start") && !g.enabled("discard"));   // sesja zerwana, tyczka stoi
 }
 
+static void control_check_before_rtk_and_repeat_measurement() {
+  Fx f; f.menu("pole"); f.advance(1);
+  assert(!f.enabled("chk") && !f.enabled("chkend") && has(f.status(), "Brak pomiaru kontrolnego"));   // bez znaku osnowy nie ma kontroli
+  f.w.controlNear = true; f.w.ctl.id = "G01"; f.w.ctl.n = f.w.pole.n; f.w.ctl.e = f.w.pole.e; f.w.ctl.h = f.w.pole.h;
+  assert(f.enabled("chk"));
+  f.menu("chk"); assert(!f.enabled("chk") && !f.enabled("store") && !f.enabled("chkend") && has(f.status(), "Pomiar kontrolny na G01"));
+  f.advance(40); assert(f.enabled("chkend") && !f.enabled("store") && f.job->NextStep() == "chkend");
+  f.menu("chkend");
+  GnssReport r = f.job->FinishGnss(false);
+  assert(r.rtk && r.checks.size() == 1 && r.checks[0].ok && r.checks[0].pointId == "G01" && std::fabs(r.checks[0].dNmm) < 120.0 && std::fabs(r.checks[0].dHmm) < 90.0);
+  assert(has(f.status(), "Kontrola G01") && has(f.w.said.back(), "w limicie"));
+  f.menu("start"); f.advance(20); f.menu("store");                                  // punkt po zaliczonej kontroli: bez ostrzezenia
+  f.menu("start"); f.advance(20); f.menu("store");                                  // ten sam punkt drugi raz: powtorzenie z roznica
+  r = f.job->FinishGnss(true);
+  assert(r.points.size() == 2 && r.points[0].note.empty() && has(r.points[1].note, "powtorzenie P1") && has(r.points[1].note, "limit 50 mm"));
+  assert(has(GnssToCsv(r), "# Pomiar kontrolny na G01") && !has(GnssToCsv(r), "BRAK pomiaru"));
+  StateKV st; f.job->SaveState(st); Fx h; h.job->LoadState(st); assert(h.job->FinishGnss(true).checks.size() == 1);   // kontrola przezywa zapis
+  Fx g; g.w.controlNear = true; g.w.ctl.n = g.w.pole.n + 0.2; g.w.ctl.e = g.w.pole.e; g.w.ctl.h = g.w.pole.h;       // znak 20 cm obok: kontrola przekroczona
+  g.menu("pole"); g.menu("chk"); g.advance(40); g.menu("chkend");
+  r = g.job->FinishGnss(true); assert(r.checks.size() == 1 && !r.checks[0].ok && has(g.w.said.back(), "PRZEKROCZONA"));
+  g.menu("start"); g.advance(20); g.menu("store"); assert(has(g.job->FinishGnss(true).points[0].note, "ostatnia kontrola przekroczona"));
+  Fx s(false, true); s.menu("pole"); assert(!s.enabled("chk") && !s.job->FinishGnss(true).rtk);           // statyka nie ma kontroli RTK
+}
+
 int main() {
   stakeout_guides_confirms_and_advances(); rtk_receiver_runs_while_pole_stands_and_keeps_fix(); typed_prefix_names_points_and_numbers_each_prefix();
   registry_lists_gnss(); menu_enablement_follows_state(); pole_blocked_without_ground(); open_sky_fix_then_store();
@@ -295,6 +320,7 @@ int main() {
   control_requires_fix_and_30_minutes(); control_stores_point_and_report(); control_failure_does_not_store();
   own_base_needed_for_corrections(); base_on_control_point_is_accurate_arbitrary_base_shifts_all(); static_is_separate_job_needing_30_minutes(); rtk_has_no_static_switch(); static_uses_tripod_rtk_uses_pole();
   state_roundtrip_gnss();
+  control_check_before_rtk_and_repeat_measurement();
   std::puts("test_gnss_job OK");
   return 0;
 }
